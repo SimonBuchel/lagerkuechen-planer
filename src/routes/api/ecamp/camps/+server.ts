@@ -1,19 +1,18 @@
-/** GET /api/ecamp/camps — camps + periods for the current eCamp session (401 if none). */
+/** GET /api/ecamp/camps — camps and periods for the current eCamp session. */
 
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { fetchCamps } from '$lib/ecamp/client';
 import { config } from '$lib/server/env';
-import { ecampDisabled, errorResponse, readSession } from '../_session';
+import { ecampDisabled, errorResponse, requireAuth } from '../_session';
 
-export const GET: RequestHandler = async ({ cookies }) => {
+export const GET: RequestHandler = async ({ cookies, fetch, locals }) => {
 	const disabled = ecampDisabled();
 	if (disabled) return disabled;
 
-	const jwt = readSession(cookies);
-	if (!jwt) return json({ error: 'Nicht bei eCamp angemeldet.' }, { status: 401 });
 	try {
-		return json({ camps: await fetchCamps(config.ecampApiBase, jwt) });
+		const auth = await requireAuth(cookies, fetch);
+		return json({ camps: await fetchCamps(config.ecampApiBase, auth) });
 	} catch (err) {
-		return errorResponse(err, cookies);
+		return errorResponse(err, cookies, locals.locale);
 	}
 };

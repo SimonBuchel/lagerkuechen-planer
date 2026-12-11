@@ -6,11 +6,35 @@
 	import { setProgram } from '$lib/stores/session.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { locale } from '$lib/i18n/locale.svelte';
 
 	// --- Direct import from eCamp (exact times, no PDF) ---
 	// Off by default: app.ecamp3.ch's bot protection blocks server-side clients
 	// until eCamp clears access (ECAMP_DIRECT_IMPORT=1).
 	const ecampEnabled = $derived(page.data.ecampImport === true);
+	/**
+	 * True once eCamp has issued a client id. Until then the legacy password
+	 * form is the only way in; afterwards it disappears for good.
+	 */
+	const ecampOauth = $derived(page.data.ecampOauth === true);
+
+	/**
+	 * The OAuth callback reports a failure by sending the user back here with
+	 * `?ecamp_error=<code>`, because a person arriving from a sign-in button
+	 * should land in the app rather than on a raw error document.
+	 */
+	const OAUTH_ERRORS: Record<string, string> = {
+		oauth_failed: 'Die Anmeldung bei eCamp wurde abgebrochen oder abgelehnt.',
+		oauth_state_mismatch:
+			'Die Anmeldung konnte nicht zugeordnet werden – war der Tab zu lange offen? Bitte noch einmal starten.',
+		bot_protected: 'eCamp lässt diesen Zugriff noch nicht zu. Bitte den PDF-Import nutzen.',
+		unreachable: 'eCamp war nicht erreichbar. Bitte später erneut versuchen.',
+		server_error: 'Bei der Anmeldung ist etwas schiefgelaufen. Bitte noch einmal versuchen.'
+	};
+	const oauthError = $derived.by(() => {
+		const code = page.url.searchParams.get('ecamp_error');
+		return code ? (OAUTH_ERRORS[code] ?? OAUTH_ERRORS.server_error) : null;
+	});
 	interface EcampPeriod {
 		id: string;
 		iri: string;
@@ -251,7 +275,29 @@
 				</div>
 				<p class="mt-0.5 text-xs text-gray-500">Zeiten minutengenau aus deinem eCamp-Konto.</p>
 
-				{#if ecampCamps === null}
+				{#if oauthError}
+					<p
+						class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+					>
+						{oauthError}
+					</p>
+				{/if}
+
+				{#if ecampCamps === null && ecampOauth}
+					<!--
+						A full page load, not fetch(): the browser has to follow the
+						redirect to eCamp's login and come back.
+					-->
+					<a
+						href="{resolve('/api/ecamp/oauth/start')}?returnTo=%2Fimport&lang={locale.current}"
+						class="mt-3 block w-full rounded-lg bg-emerald-600 px-3 py-2 text-center text-sm font-semibold text-white hover:bg-emerald-700"
+						>Mit eCamp anmelden</a
+					>
+					<p class="mt-2 text-[11px] text-gray-400">
+						Die Anmeldung läuft auf eCamp selbst – dieses Tool sieht dein Passwort nie. Es liest nur
+						den Programmablauf; Namen von Verantwortlichen werden nicht übernommen.
+					</p>
+				{:else if ecampCamps === null}
 					<form
 						class="mt-3 space-y-2"
 						onsubmit={(e) => {

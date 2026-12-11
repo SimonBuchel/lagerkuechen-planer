@@ -1,9 +1,14 @@
 /**
- * POST /api/ecamp/login  { identifier, password }
+ * POST /api/ecamp/login  { identifier, password } — **legacy**.
  *
  * Passes the user's credentials straight through to eCamp once, keeps only the
- * returned session (httpOnly cookie on our domain) and answers with the camps
- * the user can access. The password is never logged or stored.
+ * returned session (sealed httpOnly cookie on our domain) and answers with the
+ * camps the user can access. The password is never logged or stored.
+ *
+ * @deprecated Superseded by `/api/ecamp/oauth/start`. Asking a user for
+ * another service's password is a pattern to retire, and eCamp's own proof of
+ * concept disables this grant. This route stays only until eCamp issues a
+ * client id, and it is unreachable unless `ECAMP_DIRECT_IMPORT=1`.
  */
 
 import { json, type RequestHandler } from '@sveltejs/kit';
@@ -19,7 +24,7 @@ import { clientKey, RateLimiter } from '$lib/server/ratelimit';
  */
 const loginLimiter = new RateLimiter({ limit: 5, windowMs: 15 * 60_000 });
 
-export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress, locals }) => {
 	const disabled = ecampDisabled();
 	if (disabled) return disabled;
 
@@ -45,10 +50,10 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 
 	try {
 		const jwt = await login(config.ecampApiBase, identifier, password);
-		writeSession(cookies, jwt);
-		const camps = await fetchCamps(config.ecampApiBase, jwt);
+		await writeSession(cookies, { kind: 'legacy', jwt });
+		const camps = await fetchCamps(config.ecampApiBase, { kind: 'cookie', jwt });
 		return json({ camps });
 	} catch (err) {
-		return errorResponse(err, cookies);
+		return errorResponse(err, cookies, locals.locale);
 	}
 };

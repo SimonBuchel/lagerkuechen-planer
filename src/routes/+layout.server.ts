@@ -8,5 +8,7 @@ import { isConfigured } from '$lib/server/env';
 export const load: LayoutServerLoad = () => ({
 	authConfigured: isConfigured.auth,
 	aiConfigured: isConfigured.ai,
-	ecampImport: isConfigured.ecamp
+	ecampImport: isConfigured.ecamp,
+	/** True once eCamp has issued a client id, so the OAuth button can appear. */
+	ecampOauth: isConfigured.ecampOauth
 });

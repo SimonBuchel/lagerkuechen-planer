@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/** Request language (de | fr | it), negotiated in hooks.server.ts. */
+			locale: string;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

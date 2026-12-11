@@ -1,5 +1,5 @@
 /**
- * Server hooks: security headers on every response.
+ * Server hooks: language negotiation and security headers on every response.
  *
  * The Content-Security-Policy itself is configured in `vite.config.ts` under
  * the SvelteKit `csp` option, because SvelteKit has to add a nonce to its own
@@ -36,7 +36,42 @@ const SECURITY_HEADERS: Record<string, string> = {
 	'Origin-Agent-Cluster': '?1'
 };
 
+/** The languages the app is translated into; the first is the fallback. */
+const LOCALES = ['de', 'fr', 'it'] as const;
+
+/**
+ * Picks the response language from `Accept-Language`.
+ *
+ * The in-app switcher keeps its choice in localStorage, which the server
+ * cannot see. For the few strings the server produces on its own — the eCamp
+ * error messages — the browser's own preference is the best signal available,
+ * and it is what the header is for.
+ */
+export function negotiateLocale(header: string | null): string {
+	if (!header) return LOCALES[0];
+	const accepted = header
+		.split(',')
+		.map((part) => {
+			const [tag, ...params] = part.trim().split(';');
+			const quality = params
+				.map((p) => /^q=([\d.]+)$/.exec(p.trim())?.[1])
+				.find((q) => q !== undefined);
+			return { tag: tag.toLowerCase(), quality: quality ? Number(quality) : 1 };
+		})
+		.filter((entry) => Number.isFinite(entry.quality) && entry.quality > 0)
+		.sort((a, b) => b.quality - a.quality);
+
+	for (const { tag } of accepted) {
+		const base = tag.split('-')[0];
+		const match = LOCALES.find((locale) => locale === base);
+		if (match) return match;
+	}
+	return LOCALES[0];
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
+	event.locals.locale = negotiateLocale(event.request.headers.get('accept-language'));
+
 	const response = await resolve(event);
 
 	for (const [header, value] of Object.entries(SECURITY_HEADERS)) {

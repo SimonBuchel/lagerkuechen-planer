@@ -12,6 +12,12 @@
  *   STRIPE_PRICE_ID        - the subscription/one-off price id
  *   DATABASE_URL           - Postgres connection string (EU region)
  *   PUBLIC_BASE_URL        - external base URL for links
+ *
+ * Optional, for the eCamp direct import:
+ *   ECAMP_DIRECT_IMPORT    - "1" to enable the eCamp routes at all
+ *   ECAMP_OAUTH_CLIENT_ID  - the client id eCamp registered for this app
+ *   ECAMP_OAUTH_ISSUER     - override for a self-hosted eCamp/Keycloak
+ *   ECAMP_API_BASE         - override for a self-hosted eCamp API
  */
 
 import { env } from '$env/dynamic/private';
@@ -29,8 +35,27 @@ export const config = {
 	/** eCamp v3 API base (direct import). Override only for a self-hosted eCamp. */
 	ecampApiBase: env.ECAMP_API_BASE ?? 'https://app.ecamp3.ch/api',
 	/** Set to "1" once eCamp has cleared server-side access (bot protection). */
-	ecampDirectImport: env.ECAMP_DIRECT_IMPORT ?? ''
+	ecampDirectImport: env.ECAMP_DIRECT_IMPORT ?? '',
+	/** OIDC issuer of the eCamp Keycloak realm. */
+	ecampIssuer: env.ECAMP_OAUTH_ISSUER ?? 'https://app.ecamp3.ch/keycloak/realms/ecamp',
+	/** The client id eCamp registered for this app. Empty until they issue one. */
+	ecampClientId: env.ECAMP_OAUTH_CLIENT_ID ?? ''
 };
+
+/**
+ * The OAuth client configuration.
+ *
+ * The redirect URI is derived from `PUBLIC_BASE_URL` rather than configured
+ * separately: it has to match what is registered with eCamp **exactly**, and
+ * two settings that must agree are two settings that will eventually disagree.
+ */
+export function oauthConfig() {
+	return {
+		issuer: config.ecampIssuer,
+		clientId: config.ecampClientId,
+		redirectUri: `${config.baseUrl.replace(/\/+$/, '')}/api/ecamp/oauth/callback`
+	};
+}
 
 export const isConfigured = {
 	auth: config.authSecret.length >= 16,
@@ -39,5 +64,7 @@ export const isConfigured = {
 	webhooks: config.stripeWebhookSecret.length > 0,
 	database: config.databaseUrl.length > 0,
 	ai: config.anthropicApiKey.length > 0,
-	ecamp: config.ecampDirectImport === '1'
+	ecamp: config.ecampDirectImport === '1',
+	/** OAuth needs both the feature flag and a client id from eCamp. */
+	ecampOauth: config.ecampDirectImport === '1' && config.ecampClientId.length > 0
 };

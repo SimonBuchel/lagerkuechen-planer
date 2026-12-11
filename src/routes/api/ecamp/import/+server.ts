@@ -10,32 +10,37 @@ import { fetchPeriodData } from '$lib/ecamp/client';
 import { mapPeriodToProgram } from '$lib/ecamp/map';
 import { validateProgram } from '$lib/parser/validate';
 import { config } from '$lib/server/env';
-import { ecampDisabled, errorResponse, readSession } from '../_session';
+import { ecampDisabled, errorResponse, requireAuth } from '../_session';
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
+/**
+ * The period comes from the client, so it is a parameter in a URL we then
+ * fetch. Matching it against the exact shape eCamp uses keeps it from
+ * becoming a way to point our server at some other path or host.
+ */
+const PERIOD_IRI = /^\/api\/periods\/[\w-]+$/;
+
+export const POST: RequestHandler = async ({ request, cookies, fetch, locals }) => {
 	const disabled = ecampDisabled();
 	if (disabled) return disabled;
-
-	const jwt = readSession(cookies);
-	if (!jwt) return json({ error: 'Nicht bei eCamp angemeldet.' }, { status: 401 });
 
 	let periodIri = '';
 	try {
 		const body = (await request.json()) as { periodIri?: unknown };
 		periodIri = typeof body.periodIri === 'string' ? body.periodIri : '';
 	} catch {
-		/* handled below */
+		/* an unparseable body simply leaves periodIri empty */
 	}
-	if (!/^\/api\/periods\/[\w-]+$/.test(periodIri)) {
+	if (!PERIOD_IRI.test(periodIri)) {
 		return json({ error: 'Ungültige Periode.' }, { status: 400 });
 	}
 
 	try {
-		const data = await fetchPeriodData(config.ecampApiBase, jwt, periodIri);
+		const auth = await requireAuth(cookies, fetch);
+		const data = await fetchPeriodData(config.ecampApiBase, auth, periodIri);
 		const program = mapPeriodToProgram(data);
 		validateProgram(program);
 		return json({ program });
 	} catch (err) {
-		return errorResponse(err, cookies);
+		return errorResponse(err, cookies, locals.locale);
 	}
 };

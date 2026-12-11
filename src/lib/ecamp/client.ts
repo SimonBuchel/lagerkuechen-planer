@@ -1,26 +1,49 @@
 /**
- * eCamp v3 API client (server-only).
+ * eCamp v3 REST client (server-only).
  *
- * eCamp offers no OAuth for third-party apps and no personal API keys, so the
- * only way in is the user's own login: we POST their credentials to eCamp's
- * `authentication_token` endpoint once, keep the returned JWT cookies for the
- * session and never store the password. All resource URLs are resolved from
- * the API entrypoint (`_links`), nothing is hard-coded beyond the base URL.
+ * Reads one camp period and normalises it. All resource URLs are resolved from
+ * the API entrypoint (`_links`); nothing is hard-coded beyond the base URL, so
+ * a renamed collection does not break the integration.
  *
- * Network calls take an injectable `fetch` so the pure helpers and the
- * pagination/normalisation logic are unit-testable without eCamp.
+ * ## Two ways to authenticate
+ *
+ * `bearer` is the one with a future: an OAuth 2.0 access token obtained via
+ * {@link ./oauth}, which is the path eCamp is opening to third parties.
+ *
+ * `cookie` is the legacy fallback — the user's own eCamp password, exchanged
+ * once for the session cookies eCamp's own frontend uses. It exists only
+ * because third-party OAuth is not live yet, it is off by default, and it
+ * should be deleted the day a client id is issued. eCamp's own proof of
+ * concept already disables the password grant, which is the clearest possible
+ * statement of intent.
+ *
+ * Network calls take an injectable `fetch`, so the pure helpers and the
+ * pagination and normalisation logic are unit-testable without eCamp.
  */
+
+import { EcampError } from './errors';
+
+export { EcampError };
 
 const HAL = 'application/hal+json';
 
-export class EcampError extends Error {
-	constructor(
-		public status: number,
-		message: string
-	) {
-		super(message);
-		this.name = 'EcampError';
-	}
+/**
+ * How a request proves who it is.
+ *
+ * A discriminated union rather than two optional fields: exactly one way
+ * applies to any given request, and the compiler enforces that.
+ */
+export type EcampAuth =
+	/** OAuth 2.0 access token — the supported path. */
+	| { kind: 'bearer'; accessToken: string }
+	/** Legacy: the session cookies from a password login. */
+	| { kind: 'cookie'; jwt: EcampJwt };
+
+/** The request headers that carry {@link EcampAuth}. */
+export function authHeaders(auth: EcampAuth | null): Record<string, string> {
+	if (!auth) return {};
+	if (auth.kind === 'bearer') return { Authorization: `Bearer ${auth.accessToken}` };
+	return { Cookie: sessionCookieHeader(auth.jwt) };
 }
 
 /** The split JWT cookies eCamp sets on login (names may carry a prefix). */
@@ -249,28 +272,27 @@ function blockedByBotProtection(res: Response): boolean {
 	return res.status === 403 && (res.headers.get('content-type') ?? '').includes('text/html');
 }
 
-const BLOCKED_MESSAGE =
-	'eCamp lässt diesen Zugriff nicht zu (Bot-Schutz vor app.ecamp3.ch). Der Direktimport braucht eine Freigabe durch eCamp – bitte vorerst den PDF-Import nutzen.';
-
 async function apiGet(
 	base: string,
 	url: string,
-	jwt: EcampJwt | null,
+	auth: EcampAuth | null,
 	fetchImpl: Fetch
 ): Promise<unknown> {
-	const headers: Record<string, string> = { Accept: HAL };
-	if (jwt) headers.Cookie = sessionCookieHeader(jwt);
 	let res: Response;
 	try {
-		res = await fetchImpl(absolute(base, url), { headers });
+		res = await fetchImpl(absolute(base, url), {
+			headers: { Accept: HAL, ...authHeaders(auth) }
+		});
 	} catch {
-		throw new EcampError(502, 'eCamp ist nicht erreichbar.');
+		throw new EcampError('unreachable', `GET ${url} failed before a response arrived.`);
 	}
-	if (blockedByBotProtection(res)) throw new EcampError(503, BLOCKED_MESSAGE);
-	if (res.status === 401 || res.status === 403) {
-		throw new EcampError(401, 'eCamp-Sitzung abgelaufen – bitte neu anmelden.');
+	if (blockedByBotProtection(res)) {
+		throw new EcampError('bot_protected', 'Bot protection answered instead of the API.', 403);
 	}
-	if (!res.ok) throw new EcampError(502, `eCamp antwortete mit HTTP ${res.status}.`);
+	if (res.status === 401) throw new EcampError('unauthenticated', `GET ${url} → 401.`, 401);
+	if (res.status === 403) throw new EcampError('forbidden', `GET ${url} → 403.`, 403);
+	if (res.status === 404) throw new EcampError('not_found', `GET ${url} → 404.`, 404);
+	if (!res.ok) throw new EcampError('server_error', `GET ${url} → ${res.status}.`, res.status);
 	return res.json();
 }
 
@@ -278,13 +300,15 @@ async function apiGet(
 export async function collectAll(
 	base: string,
 	url: string,
-	jwt: EcampJwt | null,
+	auth: EcampAuth | null,
 	fetchImpl: Fetch
 ): Promise<Json[]> {
 	const items: Json[] = [];
 	let next: string | null = url;
+	// The guard bounds a cycle in the provider's `next` links; 200 pages is far
+	// beyond any real camp.
 	for (let guard = 0; next && guard < 200; guard++) {
-		const page = await apiGet(base, next, jwt, fetchImpl);
+		const page = await apiGet(base, next, auth, fetchImpl);
 		items.push(...halItems(page));
 		next = halLink(page, 'next');
 	}
@@ -312,12 +336,12 @@ export function defaultLinks(base: string): Record<string, string> {
 export async function resolveLinks(
 	base: string,
 	fetchImpl: Fetch,
-	jwt: EcampJwt | null = null
+	auth: EcampAuth | null = null
 ): Promise<Record<string, string>> {
 	const out = defaultLinks(base);
 	let entry: unknown;
 	try {
-		entry = await apiGet(base, base, jwt, fetchImpl);
+		entry = await apiGet(base, base, auth, fetchImpl);
 	} catch {
 		return out;
 	}
@@ -329,7 +353,13 @@ export async function resolveLinks(
 	return out;
 }
 
-/** Logs in with the user's eCamp credentials and returns the JWT cookies. */
+/**
+ * Legacy: logs in with the user's own eCamp credentials.
+ *
+ * @deprecated Use the OAuth flow in {@link ./oauth} once eCamp has issued a
+ * client id. Forwarding somebody's password to a third party is a pattern
+ * worth retiring, and eCamp's proof of concept already disables this grant.
+ */
 export async function login(
 	base: string,
 	identifier: string,
@@ -348,28 +378,32 @@ export async function login(
 			redirect: 'manual'
 		});
 	} catch {
-		throw new EcampError(502, 'eCamp ist nicht erreichbar.');
+		throw new EcampError('unreachable', 'Login request failed before a response arrived.');
 	}
-	if (blockedByBotProtection(res)) throw new EcampError(503, BLOCKED_MESSAGE);
+	if (blockedByBotProtection(res)) {
+		throw new EcampError('bot_protected', 'Bot protection answered instead of the API.', 403);
+	}
 	if (res.status === 401 || res.status === 403) {
-		throw new EcampError(401, 'Anmeldung bei eCamp fehlgeschlagen – E-Mail oder Passwort falsch.');
+		throw new EcampError('unauthenticated', 'eCamp rejected the credentials.', res.status);
 	}
-	if (!res.ok) throw new EcampError(502, `eCamp antwortete mit HTTP ${res.status}.`);
+	if (!res.ok) throw new EcampError('server_error', `Login → ${res.status}.`, res.status);
 	const jwt = pickJwtCookies(parseSetCookies(res.headers));
-	if (!jwt) throw new EcampError(502, 'eCamp hat keine Sitzung zurückgegeben (API geändert?).');
+	if (!jwt) {
+		throw new EcampError('unexpected_response', 'Login returned no session cookies.');
+	}
 	return jwt;
 }
 
 /** All camps the user can see, with their periods. */
 export async function fetchCamps(
 	base: string,
-	jwt: EcampJwt,
+	auth: EcampAuth,
 	fetchImpl: Fetch = fetch
 ): Promise<EcampCamp[]> {
-	const links = await resolveLinks(base, fetchImpl, jwt);
+	const links = await resolveLinks(base, fetchImpl, auth);
 	const [campItems, periodItems] = await Promise.all([
-		collectAll(base, links.camps, jwt, fetchImpl),
-		collectAll(base, links.periods, jwt, fetchImpl)
+		collectAll(base, links.camps, auth, fetchImpl),
+		collectAll(base, links.periods, auth, fetchImpl)
 	]);
 	const periodsByCamp = new Map<string, EcampPeriod[]>();
 	for (const item of periodItems) {
@@ -399,23 +433,25 @@ export async function fetchCamps(
 /** Everything needed to map one period into a programme. */
 export async function fetchPeriodData(
 	base: string,
-	jwt: EcampJwt,
+	auth: EcampAuth,
 	periodIri: string,
 	fetchImpl: Fetch = fetch
 ): Promise<EcampPeriodData> {
-	const links = await resolveLinks(base, fetchImpl, jwt);
-	const periodJson = await apiGet(base, periodIri, jwt, fetchImpl);
+	const links = await resolveLinks(base, fetchImpl, auth);
+	const periodJson = await apiGet(base, periodIri, auth, fetchImpl);
 	const period = isObj(periodJson) ? normalizePeriod(periodJson) : null;
 	const campIri = halLink(periodJson, 'camp');
-	if (!period || !campIri) throw new EcampError(502, 'Periode konnte nicht gelesen werden.');
+	if (!period || !campIri) {
+		throw new EcampError('unexpected_response', 'Period carried no self link or camp link.');
+	}
 
 	const q = (url: string, key: string, iri: string) =>
 		`${url}?${encodeURIComponent(key)}=${encodeURIComponent(iri)}`;
 	const [campJson, entryItems, activityItems, categoryItems] = await Promise.all([
-		apiGet(base, campIri, jwt, fetchImpl),
-		collectAll(base, q(links.scheduleEntries, 'period', periodIri), jwt, fetchImpl),
-		collectAll(base, q(links.activities, 'camp', campIri), jwt, fetchImpl),
-		collectAll(base, q(links.categories, 'camp', campIri), jwt, fetchImpl)
+		apiGet(base, campIri, auth, fetchImpl),
+		collectAll(base, q(links.scheduleEntries, 'period', periodIri), auth, fetchImpl),
+		collectAll(base, q(links.activities, 'camp', campIri), auth, fetchImpl),
+		collectAll(base, q(links.categories, 'camp', campIri), auth, fetchImpl)
 	]);
 
 	const camp = {
