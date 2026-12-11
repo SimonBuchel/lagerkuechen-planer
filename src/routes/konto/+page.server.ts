@@ -1,17 +1,11 @@
 import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { config, isConfigured } from '$lib/server/env';
-import { verifyMagicToken } from '$lib/auth/token';
+import { isConfigured } from '$lib/server/env';
 import { createCheckoutSession } from '$lib/server/payments';
-
-function sessionEmail(cookie: string | undefined): string | null {
-	if (!cookie || !isConfigured.auth) return null;
-	const r = verifyMagicToken(cookie, config.authSecret);
-	return r.valid ? r.email : null;
-}
+import { endSession, sessionEmail } from '$lib/server/session';
 
 export const load: PageServerLoad = ({ cookies }) => {
-	const email = sessionEmail(cookies.get('lk_session'));
+	const email = sessionEmail(cookies);
 	return {
 		email,
 		authConfigured: isConfigured.auth,
@@ -21,12 +15,12 @@ export const load: PageServerLoad = ({ cookies }) => {
 
 export const actions: Actions = {
 	logout: ({ cookies }) => {
-		cookies.delete('lk_session', { path: '/' });
+		endSession(cookies);
 		redirect(303, '/');
 	},
 
 	checkout: async ({ cookies }) => {
-		const email = sessionEmail(cookies.get('lk_session'));
+		const email = sessionEmail(cookies);
 		if (!email) redirect(303, '/login');
 		const res = await createCheckoutSession(email);
 		if (res.url) redirect(303, res.url);

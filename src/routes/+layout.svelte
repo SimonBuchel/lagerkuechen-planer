@@ -71,6 +71,9 @@
 	};
 
 	const hasProgram = $derived(session.program !== null);
+
+	/** Initials for the avatar: from the signed-in address, else the app's own. */
+	const avatar = $derived(data.email ? (data.email.slice(0, 2).toUpperCase() ?? 'LK') : 'LK');
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
@@ -130,6 +133,17 @@
 				{/each}
 			</span>
 
+			{#if data.email}
+				<a
+					href={resolve('/meine-lager')}
+					aria-current={page.url.pathname === '/meine-lager' ? 'page' : undefined}
+					class="hidden shrink-0 items-center px-3 text-sm hover:bg-white/10 sm:flex
+						{page.url.pathname === '/meine-lager' ? 'bg-white/15' : ''}"
+				>
+					Meine Lager
+				</a>
+			{/if}
+
 			{#if data.authConfigured}
 				<a
 					href={resolve('/konto')}
@@ -137,7 +151,7 @@
 					class="flex shrink-0 items-center gap-2 px-3 hover:bg-white/10"
 					title={tr('nav.konto')}
 				>
-					<span class="ec-avatar">LK</span>
+					<span class="ec-avatar">{avatar}</span>
 					<span class="hidden text-sm lg:inline">{tr('nav.konto')}</span>
 				</a>
 			{/if}

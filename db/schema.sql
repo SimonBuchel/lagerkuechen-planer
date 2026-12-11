@@ -23,7 +23,9 @@ CREATE TABLE IF NOT EXISTS camps (
 	start_date    date NOT NULL,
 	end_date      date NOT NULL,
 	-- Löschtermin für Personendaten = end_date + 90 Tage (Kapitel 8).
-	deletion_due  date GENERATED ALWAYS AS (end_date + INTERVAL '90 days') STORED,
+	-- date + integer ergibt wieder date; date + interval waere timestamp und
+	-- muesste in die date-Spalte zurueckgecastet werden.
+	deletion_due  date GENERATED ALWAYS AS (end_date + 90) STORED,
 	created_at    timestamptz NOT NULL DEFAULT now()
 );
 
@@ -55,3 +57,40 @@ CREATE TABLE IF NOT EXISTS consents (
 
 CREATE INDEX IF NOT EXISTS idx_camps_deletion_due ON camps(deletion_due);
 CREATE INDEX IF NOT EXISTS idx_persons_camp ON persons(camp_id);
+
+-- ---------------------------------------------------------------------------
+-- Phase 5b: gespeicherte Lager und einmalige Login-Links
+-- Dieses Skript ist idempotent und darf jederzeit erneut laufen.
+-- ---------------------------------------------------------------------------
+
+-- Der gespeicherte Lagerzustand: Programm, Rahmen und Menüplan als JSON.
+--
+-- Bewusst ein Dokument statt normalisierter Tabellen: Was gespeichert wird,
+-- ist exakt der Zustand, den der Browser hält. Eine Tabelle pro Teilaspekt
+-- würde ihn bei jedem Speichern zerlegen und beim Laden wieder zusammenbauen,
+-- und die Form ändert sich mit jeder neuen Planungsfunktion. Die Personen-
+-- tabellen unten bleiben für eine spätere Einzelerfassung bestehen.
+ALTER TABLE camps ADD COLUMN IF NOT EXISTS state jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE camps ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+-- Wann die Personendaten nach Ablauf entfernt wurden (Kapitel 8, 90 Tage).
+ALTER TABLE camps ADD COLUMN IF NOT EXISTS purged_at timestamptz;
+
+CREATE INDEX IF NOT EXISTS idx_camps_account ON camps(account_id, updated_at DESC);
+
+-- Login-Links sind einmalig verwendbar.
+--
+-- Der Token allein ist HMAC-signiert und 15 Minuten gültig; ohne diese Tabelle
+-- liesse er sich in diesem Fenster beliebig oft einlösen. Wer eine Mail
+-- abfängt oder im Verlauf eines geteilten Rechners findet, käme damit noch
+-- Minuten später hinein. Eine Zeile pro Link schliesst das: eingelöst ist
+-- eingelöst.
+CREATE TABLE IF NOT EXISTS login_challenges (
+	id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+	email       text NOT NULL,
+	expires_at  timestamptz NOT NULL,
+	consumed_at timestamptz,
+	created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- Abgelaufene Links aufräumen (der Cleanup-Cron ruft das auf).
+CREATE INDEX IF NOT EXISTS idx_login_challenges_expiry ON login_challenges(expires_at);

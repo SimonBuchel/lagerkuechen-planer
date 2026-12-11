@@ -35,25 +35,10 @@ export interface CampContext {
 	campType: CampType;
 }
 
-/** The starting point for a new camp: a plausible, coherent tent camp. */
-export function defaultCampContext(): CampContext {
-	return {
-		groups: [
-			{ role: 'teilnehmende', ageBand: '11-14', count: 24 },
-			{ role: 'leitende', ageBand: '18+', count: 5 },
-			{ role: 'kuechenteam', ageBand: '18+', count: 2 }
-		],
-		diet: { vegetarisch: 3, vegan: 1, halal: 0, koscher: 0 },
-		activity: 'normal',
-		// Default is a tent camp, so no oven by default (stays coherent with campType).
-		equipment: { gasbrenner: 4, kesselLiter: [30, 50], backofen: false, kuehlkapazitaetLiter: 200 },
-		allergies: [],
-		budgetPerPersonDay: 12,
-		grossverbraucher: false,
-		season: 'sommer',
-		campType: 'zelt'
-	};
-}
+// defaultCampContext lives in context-schema.ts, which has no runes and so
+// can be imported by server code. Re-exported here, where callers expect it.
+import { defaultCampContext } from './context-schema';
+export { defaultCampContext };
 
 export const session = $state<{
 	program: ParsedProgram | null;

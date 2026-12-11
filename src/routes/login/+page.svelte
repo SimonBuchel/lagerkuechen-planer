@@ -22,6 +22,14 @@
 			</div>
 		{/if}
 
+		{#if data.linkError}
+			<div
+				class="mt-4 rounded-md border border-ec-error/30 bg-ec-error/10 p-3 text-sm text-ec-error"
+			>
+				{data.linkError}
+			</div>
+		{/if}
+
 		{#if form?.sent}
 			<div class="mt-6 rounded-md border border-ec-success/30 bg-ec-success/10 p-4 text-ec-success">
 				Wenn ein Konto existiert, ist der Login-Link unterwegs. Prüfe dein Postfach.

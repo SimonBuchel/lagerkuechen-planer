@@ -15,6 +15,14 @@ export interface MagicPayload {
 	email: string;
 	/** Expiry as a Unix timestamp in seconds. */
 	exp: number;
+	/**
+	 * Id of the login challenge this link spends, when one was recorded.
+	 *
+	 * Optional because the app runs without a database, where there is no row
+	 * to spend. A session cookie never carries one either: it is not a link
+	 * and is not meant to be single-use.
+	 */
+	cid?: string;
 }
 
 function b64urlEncode(buf: Buffer): string {
@@ -39,19 +47,21 @@ export function signMagicToken(
 	email: string,
 	secret: string,
 	ttlSeconds = 15 * 60,
-	now: Date = new Date()
+	now: Date = new Date(),
+	challengeId?: string
 ): string {
 	if (!secret) throw new Error('missing token secret');
 	const payload: MagicPayload = {
 		email: email.trim().toLowerCase(),
-		exp: Math.floor(now.getTime() / 1000) + ttlSeconds
+		exp: Math.floor(now.getTime() / 1000) + ttlSeconds,
+		...(challengeId ? { cid: challengeId } : {})
 	};
 	const payloadB64 = b64urlEncode(Buffer.from(JSON.stringify(payload), 'utf8'));
 	return `${payloadB64}.${sign(payloadB64, secret)}`;
 }
 
 export type VerifyResult =
-	| { valid: true; email: string }
+	| { valid: true; email: string; challengeId?: string }
 	| { valid: false; reason: 'malformed' | 'bad-signature' | 'expired' };
 
 /** Verifies a magic-link token: signature (timing-safe) then expiry. */
@@ -83,5 +93,8 @@ export function verifyMagicToken(
 	if (Math.floor(now.getTime() / 1000) > payload.exp) {
 		return { valid: false, reason: 'expired' };
 	}
-	return { valid: true, email: payload.email };
+	if (payload.cid !== undefined && typeof payload.cid !== 'string') {
+		return { valid: false, reason: 'malformed' };
+	}
+	return { valid: true, email: payload.email, challengeId: payload.cid };
 }
