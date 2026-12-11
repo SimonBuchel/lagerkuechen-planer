@@ -51,7 +51,11 @@ export function hexToRgb(hex: string): RGB | null {
 	const m = hex.trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
 	if (!m) return null;
 	let h = m[1];
-	if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+	if (h.length === 3)
+		h = h
+			.split('')
+			.map((c) => c + c)
+			.join('');
 	return {
 		r: parseInt(h.slice(0, 2), 16) / 255,
 		g: parseInt(h.slice(2, 4), 16) / 255,
@@ -96,7 +100,9 @@ export function mapPeriodToProgram(data: EcampPeriodData): ParsedProgram {
 		const cat = categoryFromShort(category?.short ?? null);
 		if (!cat && category?.short) unknownShorts.add(category.short);
 
-		const rawTitle = stripEmails(activity?.title ?? '').replace(/\s+/g, ' ').trim();
+		const rawTitle = stripEmails(activity?.title ?? '')
+			.replace(/\s+/g, ' ')
+			.trim();
 		const title = rawTitle || category?.name || '–';
 
 		const block: ParsedBlock = {
@@ -113,7 +119,9 @@ export function mapPeriodToProgram(data: EcampPeriodData): ParsedProgram {
 	for (const s of unknownShorts) {
 		warnings.push(`Kategorie «${s}» ist keine Küchen-Kategorie (ES/LA/LP/LS) – bitte zuordnen.`);
 	}
-	warnings.push('Hinweis: Namen von Verantwortlichen wurden aus Datenschutzgründen nicht übernommen.');
+	warnings.push(
+		'Hinweis: Namen von Verantwortlichen wurden aus Datenschutzgründen nicht übernommen.'
+	);
 
 	const legend: LegendEntry[] = data.categories.flatMap((c) => {
 		const category = categoryFromShort(c.short);

@@ -14,8 +14,7 @@ describe('detectLayout', () => {
 	it('recognises the Picasso print from metadata, marker and fragmentation', () => {
 		const frag = 'Programmoverview'.split('').map((c, i) => w(c, 40 + i * 6, 60));
 		const p = page([w('eCamp v3', 400, 20), ...frag], {
-			docTitle:
-				'app.ecamp3.ch/print/?config={"camp":"/camps/x","contents":[{"type":"Picasso"}]}',
+			docTitle: 'app.ecamp3.ch/print/?config={"camp":"/camps/x","contents":[{"type":"Picasso"}]}',
 			docProducer: 'Skia/PDF m141'
 		});
 		const d = detectLayout([p]);

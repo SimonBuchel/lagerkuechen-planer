@@ -26,16 +26,19 @@ export interface PersonGroup {
 export type ActivityLevel = 'ruhetag' | 'normal' | 'sport' | 'bau';
 
 /**
- * Head counts per special diet (Kapitel 4). These are subsets of the total
- * head count; a person can appear in several (e.g. vegan and glutenfrei).
+ * Head counts per special diet (Kapitel 4). These are subsets of the total head
+ * count; a person can appear in several (e.g. vegan and halal).
+ *
+ * Only **convictions** live here (ethical, religious). Medical intolerances
+ * such as lactose or gluten are deliberately *not* repeated as counts: they are
+ * allergens with a severity and belong in `lib/allergens`, so each is entered
+ * exactly once and the planner can act on it.
  */
 export interface DietComposition {
 	vegetarisch: number;
 	vegan: number;
 	halal: number;
 	koscher: number;
-	laktosefrei: number;
-	glutenfrei: number;
 }
 
 /** How an ingredient relates to the diet mix, driving the diet factor. */

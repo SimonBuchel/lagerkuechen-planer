@@ -1,6 +1,7 @@
 import { json, text } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { config, isConfigured } from '$lib/server/env';
+import { timingSafeCompare } from '$lib/server/security';
 
 /**
  * Daily retention job (Kapitel 8): deletes personal data of camps whose
@@ -11,8 +12,10 @@ import { config, isConfigured } from '$lib/server/env';
  * db/README.md and the policy lives in lib/privacy/retention.ts.
  */
 export const POST: RequestHandler = async ({ request }) => {
+	// Constant-time comparison: a plain `!==` leaks the secret byte by byte to
+	// anyone who can measure the response time.
 	const auth = request.headers.get('authorization') ?? '';
-	if (!isConfigured.auth || auth !== `Bearer ${config.authSecret}`) {
+	if (!isConfigured.auth || !timingSafeCompare(auth, `Bearer ${config.authSecret}`)) {
 		return text('unauthorized', { status: 401 });
 	}
 	if (!isConfigured.database) {

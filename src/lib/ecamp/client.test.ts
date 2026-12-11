@@ -29,7 +29,9 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 describe('HAL helpers', () => {
 	it('strips URI templates and reads links', () => {
 		expect(stripTemplate('/api/camps{/id}{?page}')).toBe('/api/camps');
-		expect(halLink({ _links: { self: { href: '/api/camps/1{?x}' } } }, 'self')).toBe('/api/camps/1');
+		expect(halLink({ _links: { self: { href: '/api/camps/1{?x}' } } }, 'self')).toBe(
+			'/api/camps/1'
+		);
 		expect(halLink({}, 'self')).toBeNull();
 	});
 	it('extracts collection items from the common shapes', () => {
@@ -45,7 +47,10 @@ describe('HAL helpers', () => {
 	});
 	it('normalises schedule entries with IRI or embedded activity', () => {
 		const viaIri = normalizeScheduleEntry({
-			_links: { self: { href: '/api/schedule_entries/1' }, activity: { href: '/api/activities/9' } },
+			_links: {
+				self: { href: '/api/schedule_entries/1' },
+				activity: { href: '/api/activities/9' }
+			},
 			start: '2024-07-06T08:30:00+00:00',
 			end: '2024-07-06T09:00:00+00:00'
 		});
@@ -90,7 +95,8 @@ describe('network helpers (fake fetch)', () => {
 		const fakeFetch: typeof fetch = async (input) => {
 			const url = String(input);
 			calls.push(url);
-			if (url.endsWith('/api')) return jsonResponse({ _links: { camps: { href: '/api/camps{/id}' } } });
+			if (url.endsWith('/api'))
+				return jsonResponse({ _links: { camps: { href: '/api/camps{/id}' } } });
 			if (url.endsWith('/api/camps')) {
 				return jsonResponse({
 					_embedded: { items: [{ _links: { self: { href: '/api/camps/1' } }, name: 'A' }] },
@@ -98,7 +104,9 @@ describe('network helpers (fake fetch)', () => {
 				});
 			}
 			if (url.endsWith('page=2')) {
-				return jsonResponse({ _embedded: { items: [{ _links: { self: { href: '/api/camps/2' } }, name: 'B' }] } });
+				return jsonResponse({
+					_embedded: { items: [{ _links: { self: { href: '/api/camps/2' } }, name: 'B' }] }
+				});
 			}
 			return jsonResponse({}, { status: 404 });
 		};
@@ -123,11 +131,15 @@ describe('network helpers (fake fetch)', () => {
 				status: 403,
 				headers: { 'content-type': 'text/html; charset=UTF-8' }
 			});
-		await expect(collectAll(BASE, '/api/camps', null, fakeFetch)).rejects.toMatchObject({ status: 503 });
+		await expect(collectAll(BASE, '/api/camps', null, fakeFetch)).rejects.toMatchObject({
+			status: 503
+		});
 	});
 
 	it('turns 401 into a session error', async () => {
 		const fakeFetch: typeof fetch = async () => jsonResponse({}, { status: 401 });
-		await expect(collectAll(BASE, '/api/camps', null, fakeFetch)).rejects.toMatchObject({ status: 401 });
+		await expect(collectAll(BASE, '/api/camps', null, fakeFetch)).rejects.toMatchObject({
+			status: 401
+		});
 	});
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keysOf, LOCALES, t } from './index';
+import { keysOf, t } from './index';
 
 describe('t', () => {
 	it('translates a known key per locale', () => {

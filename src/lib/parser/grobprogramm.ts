@@ -286,7 +286,7 @@ export function analyzeGrobprogramm(
 		? {
 				hourHeight: firstAxis.pxPerMinute * 60,
 				anchorTop: firstAxis.anchorTop,
-				anchorHour: (((Math.round(firstAxis.anchorMinutes / 60) % 24) + 24) % 24),
+				anchorHour: ((Math.round(firstAxis.anchorMinutes / 60) % 24) + 24) % 24,
 				anchorSource: 'decoded'
 			}
 		: { hourHeight: 0, anchorTop: 0, anchorHour: 7, anchorSource: 'default' };

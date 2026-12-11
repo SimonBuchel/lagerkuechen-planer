@@ -11,16 +11,16 @@ Kala-Tatzae-Pios, SoLa-25, Corps-SoLaHauptl).
 
 ## Die zwei Layouts
 
-| Merkmal | **Layout 1 — «Picasso»** | **Layout 2 — «Grobprogramm»** |
-|---|---|---|
-| Erzeuger (`Producer`) | `Skia/PDF …` | `PDFKit` |
-| Metadaten-Titel | `app.ecamp3.ch/print/?config={…"type":"Picasso"…}` (enthält Camp-/Perioden-IDs) | leer |
-| Textmarker | `eCamp v3` oben | `Grobprogramm Hauptlager` oben links |
-| Text | **zeichen-fragmentiert** (jeder Buchstabe ein eigenes Item, ~80 % ≤ 2 Zeichen) | **saubere ganze Strings** |
-| Tageskopf | Wochentag + Datum **getrennt** (viele Fragmente) | `Fr 23.10.2026` als **ein** String |
-| Zeitachse | nur links, Ankerstunde per PUA-Font dekodiert/geschätzt | `HH:MM`-Labels an **beiden** Rändern → direkt ablesbar |
-| Kategorie | aus der **Füllfarbe** (Legende/Palette) | aus dem **Text-Präfix** `ES/LA/LP/LS` |
-| Analyzer | `analyze.ts` | `grobprogramm.ts` |
+| Merkmal               | **Layout 1 — «Picasso»**                                                        | **Layout 2 — «Grobprogramm»**                          |
+| --------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Erzeuger (`Producer`) | `Skia/PDF …`                                                                    | `PDFKit`                                               |
+| Metadaten-Titel       | `app.ecamp3.ch/print/?config={…"type":"Picasso"…}` (enthält Camp-/Perioden-IDs) | leer                                                   |
+| Textmarker            | `eCamp v3` oben                                                                 | `Grobprogramm Hauptlager` oben links                   |
+| Text                  | **zeichen-fragmentiert** (jeder Buchstabe ein eigenes Item, ~80 % ≤ 2 Zeichen)  | **saubere ganze Strings**                              |
+| Tageskopf             | Wochentag + Datum **getrennt** (viele Fragmente)                                | `Fr 23.10.2026` als **ein** String                     |
+| Zeitachse             | nur links, Ankerstunde per PUA-Font dekodiert/geschätzt                         | `HH:MM`-Labels an **beiden** Rändern → direkt ablesbar |
+| Kategorie             | aus der **Füllfarbe** (Legende/Palette)                                         | aus dem **Text-Präfix** `ES/LA/LP/LS`                  |
+| Analyzer              | `analyze.ts`                                                                    | `grobprogramm.ts`                                      |
 
 Das Grobprogramm ist das **zuverlässigere** Format: Kategorie steht im Text,
 die Zeitachse wird abgelesen statt geschätzt, keine Farb-/PUA-Heuristik nötig.
@@ -30,23 +30,23 @@ die Zeitachse wird abgelesen statt geschätzt, keine Farb-/PUA-Heuristik nötig.
 Score-basiert über **mehrere unabhängige Signale**, damit kein einzelnes
 geändertes Detail die Zuordnung kippt (`> 0` → Picasso, `< 0` → Grobprogramm):
 
-| Signal | Gewicht |
-|---|---|
-| Titel enthält `Picasso` / `ecamp3.ch/print` | +5 |
-| Producer `Skia…` | +3 |
-| Marker `eCamp v3` | +3 |
-| Text stark fragmentiert (> 50 % kurze Items) | +2 |
-| Producer `PDFKit` | −4 |
-| Marker `Grobprogramm` | −4 |
-| Saubere Tagesköpfe `Wd dd.mm.yyyy` | −2 |
-| `HH:MM`-Labels an beiden Rändern | −2 |
+| Signal                                       | Gewicht |
+| -------------------------------------------- | ------- |
+| Titel enthält `Picasso` / `ecamp3.ch/print`  | +5      |
+| Producer `Skia…`                             | +3      |
+| Marker `eCamp v3`                            | +3      |
+| Text stark fragmentiert (> 50 % kurze Items) | +2      |
+| Producer `PDFKit`                            | −4      |
+| Marker `Grobprogramm`                        | −4      |
+| Saubere Tagesköpfe `Wd dd.mm.yyyy`           | −2      |
+| `HH:MM`-Labels an beiden Rändern             | −2      |
 
 In allen 10 Testdateien ist die Summe eindeutig (≥ 8 in die richtige Richtung).
 
 ## Extraktion Grobprogramm (`grobprogramm.ts`)
 
 1. **Tagesspalten:** Wörter `^(Mo|Di|…|So)\s+dd.mm.yyyy$` → Datum (`parseHeaderDate`)
-   + x-Position. Spaltengrenzen = Mittelpunkte zwischen benachbarten Kopf-x.
+   - x-Position. Spaltengrenzen = Mittelpunkte zwischen benachbarten Kopf-x.
 2. **Zeitachse:** Rand-Labels `^\d{1,2}:\d{2}$` (x in den äusseren 10 %).
    Mitternachts-Umbruch wird entfaltet (00:00 unter 23:00 → +24 h); die Steigung
    ist der **Median** der Nachbar-Steigungen → ein Ausreisser-Label (z. B. das

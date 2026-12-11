@@ -3,9 +3,12 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { fetchCamps } from '$lib/ecamp/client';
 import { config } from '$lib/server/env';
-import { errorResponse, readSession } from '../_session';
+import { ecampDisabled, errorResponse, readSession } from '../_session';
 
 export const GET: RequestHandler = async ({ cookies }) => {
+	const disabled = ecampDisabled();
+	if (disabled) return disabled;
+
 	const jwt = readSession(cookies);
 	if (!jwt) return json({ error: 'Nicht bei eCamp angemeldet.' }, { status: 401 });
 	try {

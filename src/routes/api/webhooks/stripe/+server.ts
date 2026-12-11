@@ -18,7 +18,15 @@ export const POST: RequestHandler = async ({ request }) => {
 		return text('invalid signature', { status: 400 });
 	}
 
-	const event = JSON.parse(payload) as { type: string; data: unknown };
+	// The signature already proves the body came from Stripe, but a truncated
+	// or unexpected payload must still not take the endpoint down.
+	let event: { type?: string };
+	try {
+		event = JSON.parse(payload) as { type?: string };
+	} catch {
+		return text('invalid payload', { status: 400 });
+	}
+
 	switch (event.type) {
 		case 'checkout.session.completed':
 		case 'customer.subscription.updated':

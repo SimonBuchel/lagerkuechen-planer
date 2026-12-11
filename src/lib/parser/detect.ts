@@ -79,11 +79,11 @@ export function detectLayout(pages: PageGeometry[]): LayoutDetection {
 		score -= 2;
 		reasons.push('Saubere Tagesköpfe "Wd dd.mm.yyyy" (Grobprogramm)');
 	}
-	const marginTimeLabels = pages.some((p) =>
-		p.words.filter(
-			(w) =>
-				TIME_LABEL.test(w.text.trim()) && (w.x0 < p.width * 0.1 || w.x0 > p.width * 0.85)
-		).length >= 4
+	const marginTimeLabels = pages.some(
+		(p) =>
+			p.words.filter(
+				(w) => TIME_LABEL.test(w.text.trim()) && (w.x0 < p.width * 0.1 || w.x0 > p.width * 0.85)
+			).length >= 4
 	);
 	if (marginTimeLabels) {
 		score -= 2;
@@ -95,7 +95,9 @@ export function detectLayout(pages: PageGeometry[]): LayoutDetection {
 	const fragRatio = allWords.length ? shortWords.length / allWords.length : 0;
 	if (fragRatio > 0.5) {
 		score += 2;
-		reasons.push(`Stark fragmentierter Text (${Math.round(fragRatio * 100)}% kurze Items) → Picasso`);
+		reasons.push(
+			`Stark fragmentierter Text (${Math.round(fragRatio * 100)}% kurze Items) → Picasso`
+		);
 	}
 
 	return { layout: score >= 0 ? 'picasso' : 'grobprogramm', score, reasons };

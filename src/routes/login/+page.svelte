@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	let { data, form } = $props();
 </script>
@@ -47,7 +48,7 @@
 	{/if}
 
 	<p class="mt-6 text-xs text-gray-400">
-		Mit der Anmeldung stimmst du der <a class="underline" href="/datenschutz"
+		Mit der Anmeldung stimmst du der <a class="underline" href={resolve('/datenschutz')}
 			>Datenschutzerklärung</a
 		>
 		zu.

@@ -6,6 +6,8 @@
  * Pure functions over the recipe data so the behaviour is unit-tested.
  */
 
+import type { AllergyProfile } from '../allergens/types';
+import { recipeFit } from './fit';
 import type { Recipe } from '../recipes/types';
 
 /** How a recipe relates to diets. */
@@ -103,15 +105,24 @@ export function vegiPortions(vegetarisch: number, vegan: number): number {
 }
 
 /**
- * Smart ordering used by the auto-planner: diet fit first, then season and camp
- * type. A meat dish with no vegi variant is pushed far down whenever anyone eats
- * vegetarian, so the plan never strands the vegetarians.
+ * Smart ordering used by the auto-planner: the group's allergies and habits
+ * first, then diet fit, then season and camp type. A meat dish with no vegi
+ * variant is pushed far down whenever anyone eats vegetarian, so the plan never
+ * strands the vegetarians; a dish someone is allergic to is pushed further still
+ * (and an anaphylaxis dish is excluded outright by the planner).
  */
 export function sortRecipesSmart(
 	recipes: Recipe[],
-	opts: { share?: number; season?: Season; campType?: CampType } = {}
+	opts: {
+		share?: number;
+		season?: Season;
+		campType?: CampType;
+		/** Eater profiles, so allergens and habits steer the choice. */
+		allergies?: AllergyProfile[];
+	} = {}
 ): Recipe[] {
 	const share = opts.share ?? 0;
+	const profiles = opts.allergies ?? [];
 	const score = (r: Recipe): number => {
 		const p = recipeDietProfile(r);
 		// Diet weight dominates (×100).
@@ -132,6 +143,11 @@ export function sortRecipesSmart(
 
 		// Prefer lighter dishes so heavy, rich meals don't dominate the week.
 		if (recipeIsHeavy(r)) s += 18;
+
+		// Allergies and habits of the actual group. Weighted to outrank the season
+		// and heaviness nudges: nobody should get a dish they cannot eat because it
+		// happened to suit the weather.
+		s += recipeFit(r, profiles).penalty;
 
 		return s;
 	};

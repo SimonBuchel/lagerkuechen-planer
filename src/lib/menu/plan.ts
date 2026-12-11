@@ -4,11 +4,13 @@
  * is a suggestion the user can override in the UI.
  */
 
+import type { AllergyProfile } from '../allergens/types';
 import type { ParsedProgram } from '../parser/types';
 import { recipeById, recipesForSlot } from '../recipes/registry';
 import type { Recipe } from '../recipes/types';
 import { VARIETY_WINDOW_DAYS } from '../rules/checks';
 import { recipeIsHeavy, sortRecipesSmart, type CampType, type Season } from './diet';
+import { recipeIsBlocked } from './fit';
 import type { MealSlot } from '../rules/types';
 
 /** Meals every day gets. */
@@ -78,6 +80,11 @@ export interface AutoAssignOptions {
 	zvieriDays?: Set<number>;
 	/** Drop candidates the kitchen can't make (e.g. oven dishes without an oven). */
 	exclude?: (recipe: Recipe) => boolean;
+	/**
+	 * Eater profiles. Allergens and habits steer the ordering, and a dish that
+	 * triggers an anaphylaxis-level allergen is never auto-planned.
+	 */
+	allergies?: AllergyProfile[];
 }
 
 /**
@@ -114,8 +121,16 @@ export function autoAssign(plan: MenuPlan, opts: AutoAssignOptions = {}): MenuPl
 		let options = sortRecipesSmart(recipesForSlot(slot), {
 			share: opts.vegiShare ?? 0,
 			season: opts.season,
-			campType: opts.campType
+			campType: opts.campType,
+			allergies: opts.allergies
 		});
+		// Hard rule before any preference: never auto-plan a dish that triggers an
+		// anaphylaxis-level allergen.
+		const profiles = opts.allergies ?? [];
+		if (profiles.length > 0) {
+			const safe = options.filter((r) => !recipeIsBlocked(r, profiles));
+			if (safe.length > 0) options = safe;
+		}
 		if (opts.exclude) {
 			const filtered = options.filter((r) => !opts.exclude!(r));
 			if (filtered.length > 0) options = filtered; // never empty the slot entirely

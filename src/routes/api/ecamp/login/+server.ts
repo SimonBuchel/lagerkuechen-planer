@@ -9,9 +9,28 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { fetchCamps, login } from '$lib/ecamp/client';
 import { config } from '$lib/server/env';
-import { errorResponse, writeSession } from '../_session';
+import { ecampDisabled, errorResponse, writeSession } from '../_session';
+import { clientKey, RateLimiter } from '$lib/server/ratelimit';
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
+/**
+ * Deliberately strict: this endpoint forwards credentials to a third party, so
+ * it must never become a convenient place to guess passwords. A person signing
+ * in needs one or two attempts.
+ */
+const loginLimiter = new RateLimiter({ limit: 5, windowMs: 15 * 60_000 });
+
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+	const disabled = ecampDisabled();
+	if (disabled) return disabled;
+
+	const quota = loginLimiter.check(clientKey(request, getClientAddress));
+	if (!quota.allowed) {
+		return json(
+			{ error: 'Zu viele Anmeldeversuche. Bitte später erneut versuchen.' },
+			{ status: 429, headers: { 'retry-after': String(quota.retryAfterSeconds) } }
+		);
+	}
+
 	let body: { identifier?: unknown; password?: unknown };
 	try {
 		body = await request.json();

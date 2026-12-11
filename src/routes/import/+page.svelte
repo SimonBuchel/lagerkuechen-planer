@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { Category, ParsedBlock, ParsedDay, ParsedProgram } from '$lib/parser/types';
+	import { resolve } from '$app/paths';
+	import type { Category, ParsedDay, ParsedProgram } from '$lib/parser/types';
 	import { CATEGORY_LABELS } from '$lib/parser/types';
 	import { emptyProgram, manualDay, standardTemplate } from '$lib/templates';
 	import { setProgram } from '$lib/stores/session.svelte';
@@ -233,77 +234,84 @@
 	<p class="mt-1 text-gray-600">
 		{#if ecampEnabled}Lade das Programm direkt aus eCamp (minutengenau) oder lade einen
 			eCamp-PDF-Export hoch.{:else}Lade deinen eCamp-Export (PDF) hoch – beide Layouts werden
-			automatisch erkannt.{/if} Das Ergebnis kannst du unten Zeile für Zeile prüfen und
-		korrigieren, bevor es weitergeht.
+			automatisch erkannt.{/if} Das Ergebnis kannst du unten Zeile für Zeile prüfen und korrigieren, bevor
+		es weitergeht.
 	</p>
 
 	<!-- Direct eCamp import + upload + alternatives -->
 	<div class="mt-6 grid gap-4 sm:grid-cols-2 {ecampEnabled ? 'lg:grid-cols-3' : ''}">
 		{#if ecampEnabled}
-		<div class="rounded-lg border-2 border-emerald-200 bg-white p-5">
-			<div class="flex items-center justify-between">
-				<span class="font-medium text-gray-800">Direkt aus eCamp laden</span>
-				<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800"
-					>EXAKT</span
-				>
-			</div>
-			<p class="mt-0.5 text-xs text-gray-500">Zeiten minutengenau aus deinem eCamp-Konto.</p>
-
-			{#if ecampCamps === null}
-				<form class="mt-3 space-y-2" onsubmit={(e) => { e.preventDefault(); ecampLogin(); }}>
-					<input
-						type="email"
-						autocomplete="username"
-						placeholder="eCamp-E-Mail"
-						class="w-full rounded-lg border-gray-300 text-sm"
-						bind:value={ecampId}
-						required
-					/>
-					<input
-						type="password"
-						autocomplete="current-password"
-						placeholder="eCamp-Passwort"
-						class="w-full rounded-lg border-gray-300 text-sm"
-						bind:value={ecampPw}
-						required
-					/>
-					<button
-						type="submit"
-						disabled={ecampBusy}
-						class="w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-						>{ecampBusy ? 'Anmelden …' : 'Bei eCamp anmelden'}</button
-					>
-				</form>
-				<p class="mt-2 text-[11px] text-gray-400">
-					Das Passwort wird nur an eCamp weitergereicht und nicht gespeichert. Namen von
-					Verantwortlichen werden nicht übernommen.
-				</p>
-			{:else}
-				<div class="mt-3 space-y-2">
-					<select class="w-full rounded-lg border-gray-300 text-sm" bind:value={ecampPeriod}>
-						{#each ecampCamps as camp (camp.iri)}
-							<optgroup label={camp.title}>
-								{#each camp.periods as p (p.iri)}
-									<option value={p.iri}>{periodLabel(p)}</option>
-								{/each}
-							</optgroup>
-						{/each}
-					</select>
-					<button
-						onclick={ecampImport}
-						disabled={ecampBusy || !ecampPeriod}
-						class="w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-						>{ecampBusy ? 'Lade …' : 'Programm importieren'}</button
-					>
-					<button class="text-[11px] text-gray-400 hover:text-gray-600" onclick={ecampLogout}
-						>von eCamp abmelden</button
+			<div class="rounded-lg border-2 border-emerald-200 bg-white p-5">
+				<div class="flex items-center justify-between">
+					<span class="font-medium text-gray-800">Direkt aus eCamp laden</span>
+					<span
+						class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800"
+						>EXAKT</span
 					>
 				</div>
-			{/if}
-			{#if ecampError}
-				<p class="mt-2 text-xs text-red-700">{ecampError}</p>
-			{/if}
-		</div>
+				<p class="mt-0.5 text-xs text-gray-500">Zeiten minutengenau aus deinem eCamp-Konto.</p>
+
+				{#if ecampCamps === null}
+					<form
+						class="mt-3 space-y-2"
+						onsubmit={(e) => {
+							e.preventDefault();
+							ecampLogin();
+						}}
+					>
+						<input
+							type="email"
+							autocomplete="username"
+							placeholder="eCamp-E-Mail"
+							class="w-full rounded-lg border-gray-300 text-sm"
+							bind:value={ecampId}
+							required
+						/>
+						<input
+							type="password"
+							autocomplete="current-password"
+							placeholder="eCamp-Passwort"
+							class="w-full rounded-lg border-gray-300 text-sm"
+							bind:value={ecampPw}
+							required
+						/>
+						<button
+							type="submit"
+							disabled={ecampBusy}
+							class="w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+							>{ecampBusy ? 'Anmelden …' : 'Bei eCamp anmelden'}</button
+						>
+					</form>
+					<p class="mt-2 text-[11px] text-gray-400">
+						Das Passwort wird nur an eCamp weitergereicht und nicht gespeichert. Namen von
+						Verantwortlichen werden nicht übernommen.
+					</p>
+				{:else}
+					<div class="mt-3 space-y-2">
+						<select class="w-full rounded-lg border-gray-300 text-sm" bind:value={ecampPeriod}>
+							{#each ecampCamps as camp (camp.iri)}
+								<optgroup label={camp.title}>
+									{#each camp.periods as p (p.iri)}
+										<option value={p.iri}>{periodLabel(p)}</option>
+									{/each}
+								</optgroup>
+							{/each}
+						</select>
+						<button
+							onclick={ecampImport}
+							disabled={ecampBusy || !ecampPeriod}
+							class="w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+							>{ecampBusy ? 'Lade …' : 'Programm importieren'}</button
+						>
+						<button class="text-[11px] text-gray-400 hover:text-gray-600" onclick={ecampLogout}
+							>von eCamp abmelden</button
+						>
+					</div>
+				{/if}
+				{#if ecampError}
+					<p class="mt-2 text-xs text-red-700">{ecampError}</p>
+				{/if}
+			</div>
 		{/if}
 
 		<label
@@ -378,7 +386,7 @@
 					</div>
 				{/if}
 				<a
-					href="/lager"
+					href={resolve('/lager')}
 					class="inline-flex items-center rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
 					>Weiter: Lager einrichten →</a
 				>
@@ -510,7 +518,7 @@
 				onclick={downloadJson}>Als JSON exportieren</button
 			>
 			<a
-				href="/lager"
+				href={resolve('/lager')}
 				class="ml-auto inline-flex items-center rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
 				>Weiter: Lager einrichten →</a
 			>

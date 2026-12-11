@@ -46,7 +46,7 @@ vercel --prod # Produktions-Deployment
   nur die kurzlebige Sitzung in einem httpOnly-Cookie und speichert nie das
   Passwort. Für ein selbst gehostetes eCamp: `ECAMP_API_BASE` übersteuern.
 - **KI-Menüplaner (optional):** Setze die Env-Variable `ANTHROPIC_API_KEY` (in
-  Vercel unter *Settings → Environment Variables*). Dann erscheint im Menüplan
+  Vercel unter _Settings → Environment Variables_). Dann erscheint im Menüplan
   der Knopf «✨ Smart-Plan (KI)», der die Auswahl von Claude nach Programm,
   Ernährung und Allergien optimieren lässt. Ohne Schlüssel bleibt der gratis,
   deterministische Regel-Planer aktiv – die App funktioniert vollständig ohne KI.

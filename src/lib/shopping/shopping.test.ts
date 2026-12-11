@@ -36,9 +36,7 @@ const noDiet: DietComposition = {
 	vegetarisch: 0,
 	vegan: 0,
 	halal: 0,
-	koscher: 0,
-	laktosefrei: 0,
-	glutenfrei: 0
+	koscher: 0
 };
 
 function planWithLunch(recipeId: string, days: number): MenuPlan {

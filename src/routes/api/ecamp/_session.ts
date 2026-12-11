@@ -5,9 +5,33 @@
  */
 
 import { json, type Cookies } from '@sveltejs/kit';
-import { decodeSession, encodeSession, EcampError, jwtExpiry, type EcampJwt } from '$lib/ecamp/client';
+import {
+	decodeSession,
+	encodeSession,
+	EcampError,
+	jwtExpiry,
+	type EcampJwt
+} from '$lib/ecamp/client';
+import { isConfigured } from '$lib/server/env';
 
 export const SESSION_COOKIE = 'ecamp_session';
+
+/**
+ * The direct eCamp import is off unless the operator enables it
+ * (`ECAMP_DIRECT_IMPORT=1`). Hiding the card in the UI is not enough: without
+ * this guard the routes stay reachable, and `/api/ecamp/login` would forward
+ * any credentials anyone posts to eCamp — an open password-guessing proxy
+ * against someone else's service.
+ *
+ * Returns a 404 (not a 503) so a disabled feature is indistinguishable from a
+ * route that does not exist.
+ *
+ * @returns the response to send, or `null` when the feature is enabled.
+ */
+export function ecampDisabled(): Response | null {
+	if (isConfigured.ecamp) return null;
+	return json({ error: 'Nicht gefunden.' }, { status: 404 });
+}
 
 export function readSession(cookies: Cookies): EcampJwt | null {
 	return decodeSession(cookies.get(SESSION_COOKIE));

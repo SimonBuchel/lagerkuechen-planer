@@ -40,7 +40,9 @@ describe('aiPlanSchema', () => {
 	it('constrains each slot to its own recipe ids plus empty', () => {
 		const input = sampleInput();
 		const schema = aiPlanSchema(input) as {
-			properties: { days: { items: { required: string[]; properties: Record<string, { enum: string[] }> } } };
+			properties: {
+				days: { items: { required: string[]; properties: Record<string, { enum: string[] }> } };
+			};
 		};
 		const item = schema.properties.days.items;
 		expect(item.required).toEqual([...AI_PLAN_SLOTS]);

@@ -19,6 +19,7 @@ import { categorizeIngredient } from './categorize';
 import { packageFor } from './packaging';
 import {
 	STORE_ORDER,
+	type ItemUsage,
 	type ShoppingItem,
 	type ShoppingList,
 	type ShoppingRun,
@@ -54,6 +55,7 @@ interface Agg {
 	unit: 'g' | 'ml' | 'stk';
 	needed: number;
 	perishability: Perishability;
+	usages: ItemUsage[];
 }
 
 export function buildShoppingList(
@@ -79,14 +81,24 @@ export function buildShoppingList(
 				const runKey = runKeyFor(ing.perishability, i);
 				const bucket = runs.get(runKey) ?? new Map<string, Agg>();
 				const key = `${ing.name}|${ing.unit}`;
+				const usage: ItemUsage = {
+					dayIndex: i,
+					date: opts.dates?.[i] ?? day.date ?? null,
+					slot,
+					recipeName: recipe.name,
+					amount: ing.amount
+				};
 				const existing = bucket.get(key);
-				if (existing) existing.needed += ing.amount;
-				else
+				if (existing) {
+					existing.needed += ing.amount;
+					existing.usages.push(usage);
+				} else
 					bucket.set(key, {
 						name: ing.name,
 						unit: ing.unit,
 						needed: ing.amount,
-						perishability: ing.perishability
+						perishability: ing.perishability,
+						usages: [usage]
 					});
 				runs.set(runKey, bucket);
 			}
@@ -129,7 +141,8 @@ function toShoppingItem(agg: Agg, grossverbraucher: boolean): ShoppingItem {
 		packs,
 		packLabel: pkg.label,
 		purchased,
-		overage: agg.needed > 0 ? purchased / agg.needed - 1 : 0
+		overage: agg.needed > 0 ? purchased / agg.needed - 1 : 0,
+		usages: agg.usages
 	};
 }
 

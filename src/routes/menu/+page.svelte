@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { session } from '$lib/stores/session.svelte';
+	import { resolve } from '$app/paths';
+	import { ensurePlan, session } from '$lib/stores/session.svelte';
 	import {
 		autoAssign,
 		buildPlan,
@@ -13,9 +14,10 @@
 	import { scaleRecipe } from '$lib/recipes/scale';
 	import { checkEquipment } from '$lib/quantities/kessel';
 	import { evaluateMeal } from '$lib/allergens/evaluate';
-	import { allergenLabel } from '$lib/allergens/data';
+	import { habitLabel } from '$lib/diet/habits';
+	import { recipeFit } from '$lib/menu/fit';
 	import { totalHeadcount } from '$lib/quantities/scale';
-	import { evaluateProgram, toProgramDays } from '$lib/rules/engine';
+	import { planOptionsFor, ruleHitsFor } from '$lib/menu/autoplan';
 	import { mealGapWarnings, varietyWarnings } from '$lib/rules/checks';
 	import { computeBudget } from '$lib/budget/budget';
 	import {
@@ -27,6 +29,7 @@
 	} from '$lib/menu/diet';
 	import { buildRecipeCatalog, type AiAssignment, type AiPlanInput } from '$lib/menu/ai';
 	import { page } from '$app/state';
+	import MealCard from './MealCard.svelte';
 	import type { ActivityLevel } from '$lib/quantities/types';
 	import type { MealSlot, RuleHit } from '$lib/rules/types';
 
@@ -39,45 +42,18 @@
 	/** Portions that need a meat-free variant (vegetarians + vegans). */
 	const vegiCount = $derived(ctx.diet.vegetarisch + ctx.diet.vegan);
 
-	const ruleHits = $derived(program ? evaluateProgram(toProgramDays(program.days)) : []);
+	const ruleHits = $derived(program ? ruleHitsFor(program) : []);
 
-	// Which days get the optional meals — not every single day (user feedback):
-	//  - Zvieri only on active days (hike, camp build, day trip, swimming);
-	//  - Dessert every other day plus festive days (visitors, party, farewell).
+	/** The planning policy itself lives in `lib/menu/autoplan`, not in this view. */
 	function planOptions(): AutoAssignOptions {
-		const idx = (program?.days ?? []).map((_, i) => i);
-		const zvieriDays = new Set(
-			idx.filter((i) =>
-				(ruleHits[i] ?? []).some((h) =>
-					['wanderung', 'lagerbau', 'ganztagesausflug', 'baden'].includes(h.ruleId)
-				)
-			)
-		);
-		const dessertDays = new Set(
-			idx.filter(
-				(i) =>
-					i % 2 === 0 ||
-					(ruleHits[i] ?? []).some((h) =>
-						['besuchstag', 'feier', 'party', 'abreise'].includes(h.ruleId)
-					)
-			)
-		);
-		return {
-			vegiShare: vegi,
-			season: ctx.season,
-			campType: ctx.campType,
-			dessertDays,
-			zvieriDays,
-			// Never plan an oven dish when the kitchen has no oven (e.g. tent camp).
-			exclude: (r) => r.cooking.brauchtOfen && !ctx.equipment.backofen
-		};
+		if (!program) return {};
+		return planOptionsFor(program, ctx, ruleHits);
 	}
 
-	// Build a smart suggested plan automatically the first time (user feedback:
-	// the plan should already adapt to group, season, camp type and programme).
+	// A plan is created with the import; this only repairs a missing or stale one.
 	$effect(() => {
-		if (program && (!session.plan || session.plan.days.length !== program.days.length)) {
-			session.plan = autoAssign(buildPlan(program), planOptions());
+		if (program) {
+			ensurePlan();
 		}
 	});
 
@@ -93,9 +69,11 @@
 		const ranked = sortRecipesSmart(recipesForSlot(slot), {
 			share: vegi,
 			season: ctx.season,
-			campType: ctx.campType
+			campType: ctx.campType,
+			allergies: ctx.allergies
 		});
-		const best = ranked.find((r) => !(r.cooking.brauchtOfen && !ctx.equipment.backofen)) ?? ranked[0];
+		const best =
+			ranked.find((r) => !(r.cooking.brauchtOfen && !ctx.equipment.backofen)) ?? ranked[0];
 		if (best) session.plan.days[dayIndex].slots[slot] = best.id;
 	}
 
@@ -149,9 +127,13 @@
 							ctx.allergies
 						)
 					: null;
-				const equip = scaled ? checkEquipment(scaled.cooking, ctx.equipment) : null;
+				// An empty list rather than null: "no warnings" and "nothing to check"
+				// look the same to the card, and the caller has one case fewer.
+				const equip = scaled ? checkEquipment(scaled.cooking, ctx.equipment) : [];
 				const core = (CORE_SLOTS as readonly MealSlot[]).includes(slot);
-				return { slot, rid, recipe, scaled, diet, allergens, equip, effects, core };
+				// Allergen *and* habit conflicts, the same measure the planner sorts by.
+				const fit = recipe ? recipeFit(recipe, ctx.allergies) : null;
+				return { slot, rid, recipe, scaled, diet, allergens, equip, effects, core, fit };
 			});
 			const notes = (ruleHits[i] ?? []).flatMap((h) =>
 				h.effects.filter((e) => !e.slot).map((e) => ({ reason: e.reason, rule: h.label }))
@@ -173,19 +155,6 @@
 	const equipIssues = $derived(
 		days.flatMap((d) => d.meals).filter((m) => m.equip && m.equip.length > 0).length
 	);
-
-	const DIET_BADGE: Record<string, { label: string; cls: string }> = {
-		vegan: { label: 'Vegan', cls: 'bg-green-100 text-green-800' },
-		vegetarian: { label: 'Vegetarisch', cls: 'bg-green-100 text-green-800' },
-		'meat-with-vegi': { label: 'Fleisch + Vegi', cls: 'bg-gray-100 text-gray-600' },
-		'meat-only': { label: 'Nur Fleisch', cls: 'bg-orange-100 text-orange-800' }
-	};
-
-	function fmt(a: number, u: 'g' | 'ml' | 'stk') {
-		if (u === 'stk') return `${a} Stk`;
-		if (u === 'g') return a >= 1000 ? `${(a / 1000).toFixed(2)} kg` : `${a} g`;
-		return a >= 1000 ? `${(a / 1000).toFixed(2)} l` : `${a} ml`;
-	}
 
 	const aiConfigured = $derived(page.data.aiConfigured === true);
 	let aiLoading = $state(false);
@@ -210,11 +179,12 @@
 				vegiPortions: vegiCount,
 				season: SEASON_LABELS[ctx.season],
 				campType: CAMP_TYPE_LABELS[ctx.campType],
-				dietSummary: `${ctx.diet.vegetarisch} vegetarisch, ${ctx.diet.vegan} vegan, ${ctx.diet.laktosefrei} laktosefrei, ${ctx.diet.glutenfrei} glutenfrei, ${ctx.diet.halal} halal, ${ctx.diet.koscher} koscher`,
+				dietSummary: `${ctx.diet.vegetarisch} vegetarisch, ${ctx.diet.vegan} vegan, ${ctx.diet.halal} halal, ${ctx.diet.koscher} koscher`,
 				allergies: ctx.allergies.map((a) => ({
 					pseudonym: a.pseudonym,
 					severity: a.severity,
-					allergens: a.allergens
+					allergens: a.allergens,
+					habits: (a.habits ?? []).map(habitLabel)
 				})),
 				budgetTarget: ctx.budgetPerPersonDay,
 				catalog: buildRecipeCatalog()
@@ -276,7 +246,7 @@
 		<div class="mt-6 rounded-xl border border-gray-200 bg-white p-6">
 			<p class="text-gray-700">Noch kein Programm geladen.</p>
 			<a
-				href="/import"
+				href={resolve('/import')}
 				class="mt-4 inline-flex rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
 				>Zum Import →</a
 			>
@@ -312,7 +282,7 @@
 			{/if}
 			<div class="ml-auto flex flex-wrap gap-2">
 				<a
-					href="/lager"
+					href={resolve('/lager')}
 					class="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20"
 					>Lager anpassen</a
 				>
@@ -334,7 +304,7 @@
 					onclick={clearAll}>Leeren</button
 				>
 				<a
-					href="/einkauf"
+					href={resolve('/einkauf')}
 					class="rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-semibold hover:bg-emerald-600"
 					>Einkauf & Budget →</a
 				>
@@ -411,99 +381,14 @@
 					<div class="grid gap-px bg-gray-100 sm:grid-cols-2 lg:grid-cols-3">
 						{#each day.meals as m (m.slot)}
 							{#if m.core || m.recipe}
-							<div
-								class="bg-white p-3"
-								role="group"
-								ondragover={(e) => e.preventDefault()}
-								ondrop={() => onDrop(day.index, m.slot)}
-							>
-								<div class="flex items-center justify-between">
-									<span class="text-xs font-semibold text-gray-500 uppercase"
-										>{SLOT_LABELS[m.slot]}</span
-									>
-									{#if m.recipe && m.diet}
-										<span
-											class="rounded-full px-1.5 py-0.5 text-[10px] font-medium {DIET_BADGE[
-												m.diet.profile
-											].cls}">{DIET_BADGE[m.diet.profile].label}</span
-										>
-									{/if}
-								</div>
-
-								<select
-									class="mt-1 w-full rounded-lg border-gray-300 text-sm"
-									value={m.rid ?? ''}
-									onchange={(e) =>
-										setSlot(day.index, m.slot, (e.target as HTMLSelectElement).value)}
-								>
-									<option value="">– leer –</option>
-									{#each recipesForSlot(m.slot) as r (r.id)}<option value={r.id}>{r.name}</option
-										>{/each}
-								</select>
-
-								{#if m.recipe && m.scaled && m.diet && m.allergens}
-									<div
-										class="mt-1.5 cursor-grab rounded bg-gray-50 px-2 py-1 text-xs text-gray-500"
-										draggable="true"
-										role="button"
-										tabindex="0"
-										ondragstart={() => (dragSrc = { day: day.index, slot: m.slot })}
-									>
-										⠿ ziehen, um zu verschieben
-									</div>
-
-									{#if !m.diet.ok && m.diet.hint}
-										<div class="mt-1 rounded bg-orange-50 px-2 py-1 text-[11px] text-orange-800">
-											🥗 {m.diet.hint}
-										</div>
-									{/if}
-									{#if vegiCount > 0 && (m.diet.profile === 'meat-with-vegi' || m.diet.profile === 'meat-only')}
-										<div class="mt-1 rounded bg-emerald-50 px-2 py-1 text-[11px] text-emerald-800">
-											🥗 Vegi-Variante: {vegiCount} Portionen{m.diet.profile === 'meat-only'
-												? ' – Alternative nötig!'
-												: ' separat zubereiten'}
-										</div>
-									{/if}
-									{#if m.allergens.affected.length}
-										<div class="mt-1 text-[11px] text-amber-700">
-											Nicht essbar für: {m.allergens.affected.join(', ')}
-										</div>
-									{/if}
-									{#each m.allergens.anaphylaxisWarnings as w, i (i)}
-										<div
-											class="mt-1 rounded border border-red-300 bg-red-50 p-1 text-[11px] text-red-800"
-										>
-											🚑 {w}
-										</div>
-									{/each}
-									{#each m.effects as ef, i (i)}
-										<div class="mt-1 text-[11px] text-sky-700" title={ef.rule}>→ {ef.reason}</div>
-									{/each}
-
-									{#each m.equip as w (w.kind)}
-										<div class="mt-1 rounded bg-red-50 px-2 py-1 text-[11px] font-medium text-red-800">🍳 {w.message}</div>
-									{/each}
-
-									<details class="mt-1.5">
-										<summary class="cursor-pointer text-[11px] text-gray-400 hover:text-gray-600"
-											>Mengen für {heads} Pers.</summary
-										>
-										<ul class="mt-1 space-y-0.5 text-[11px] text-gray-600">
-											{#each m.scaled.ingredients as ing, ii (ii)}
-												<li class="flex justify-between gap-2">
-													<span>{ing.name}</span><span class="font-medium"
-														>{fmt(ing.amount, ing.unit)}</span
-													>
-												</li>
-											{/each}
-										</ul>
-										<div class="mt-1 text-[10px] text-gray-400">
-											Kessel {m.scaled.cooking.kesselLiter} l · Rüsten {m.scaled.cooking
-												.ruestPersonenminuten} Pers.-Min.
-										</div>
-									</details>
-								{/if}
-							</div>
+								<MealCard
+									meal={m}
+									{heads}
+									{vegiCount}
+									onSelect={(id) => setSlot(day.index, m.slot, id)}
+									onDragStart={() => (dragSrc = { day: day.index, slot: m.slot })}
+									onDrop={() => onDrop(day.index, m.slot)}
+								/>
 							{/if}
 						{/each}
 					</div>

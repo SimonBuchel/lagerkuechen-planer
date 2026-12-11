@@ -8,7 +8,7 @@
  * fallback used when the legend is missing or incomplete.
  */
 
-import type { Category, FilledRect, LegendEntry, PageGeometry, RGB, Word } from './types';
+import type { Category, LegendEntry, PageGeometry, RGB, Word } from './types';
 import { CATEGORY_LABELS } from './types';
 
 /**

@@ -38,7 +38,7 @@ describe.skipIf(pdfs.length === 0)('real eCamp fixtures', () => {
 
 			// Optional golden values.
 			const expectedName = name.replace(/\.pdf$/i, '.expected.json');
-			let expected: { dayCount?: number; mealCount?: number; layout?: string } | null = null;
+			let expected: { dayCount?: number; mealCount?: number; layout?: string } | null;
 			try {
 				expected = JSON.parse(readFileSync(join(fixturesDir, expectedName), 'utf-8'));
 			} catch {

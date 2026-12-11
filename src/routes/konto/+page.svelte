@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	let { data, form } = $props();
 </script>
@@ -12,7 +13,7 @@
 		<div class="mt-4 rounded-lg border border-gray-200 bg-white p-6">
 			<p class="text-gray-700">Du bist nicht angemeldet.</p>
 			<a
-				href="/login"
+				href={resolve('/login')}
 				class="mt-4 inline-flex rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
 				>Anmelden</a
 			>
@@ -36,7 +37,7 @@
 					>
 				</form>
 				<a
-					href="/rechnung"
+					href={resolve('/rechnung')}
 					class="rounded-md bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
 					>QR-Rechnung ansehen</a
 				>
@@ -58,12 +59,12 @@
 			</p>
 			<div class="mt-3 flex flex-wrap gap-2">
 				<a
-					href="/datenschutz#export"
+					href="{resolve('/datenschutz')}#export"
 					class="rounded-md bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
 					>Daten exportieren</a
 				>
 				<a
-					href="/datenschutz#loeschen"
+					href="{resolve('/datenschutz')}#loeschen"
 					class="rounded-md bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
 					>Konto & Daten löschen</a
 				>

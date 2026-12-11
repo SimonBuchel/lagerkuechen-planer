@@ -46,7 +46,13 @@ export interface AiPlanInput {
 	/** Portions that need a meat-free variant (vegetarians + vegans). */
 	vegiPortions?: number;
 	dietSummary: string;
-	allergies: { pseudonym: string; severity: string; allergens: string[] }[];
+	allergies: {
+		pseudonym: string;
+		severity: string;
+		allergens: string[];
+		/** Labels from the controlled habit list, e.g. "Kein Schweinefleisch". */
+		habits?: string[];
+	}[];
 	budgetTarget: number;
 	/** Camp season label, e.g. "Sommer". */
 	season?: string;
@@ -66,7 +72,14 @@ export function buildRecipeCatalog(): CatalogEntry[] {
 	for (const slot of AI_PLAN_SLOTS) {
 		for (const r of recipesForSlot(slot)) {
 			const allergens = [...new Set(r.ingredients.flatMap((i) => i.allergens))];
-			out.push({ id: r.id, name: r.name, slot, diet: recipeDietProfile(r), allergens, tags: r.tags });
+			out.push({
+				id: r.id,
+				name: r.name,
+				slot,
+				diet: recipeDietProfile(r),
+				allergens,
+				tags: r.tags
+			});
 		}
 	}
 	return out;
@@ -181,7 +194,9 @@ export function validateAssignment(input: AiPlanInput, raw: unknown): AiAssignme
 
 	const rawDays = (raw as { days?: unknown })?.days;
 	const days = input.days.map((_, i) => {
-		const src = Array.isArray(rawDays) ? (rawDays[i] as Record<string, unknown> | undefined) : undefined;
+		const src = Array.isArray(rawDays)
+			? (rawDays[i] as Record<string, unknown> | undefined)
+			: undefined;
 		const out: Partial<Record<MealSlot, string | null>> = {};
 		for (const slot of AI_PLAN_SLOTS) {
 			const v = src?.[slot];

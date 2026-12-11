@@ -18,7 +18,31 @@ export default defineConfig({
 
 			// Don't auto-register the service worker in dev (it caches modules and
 			// causes stale HMR). We register it manually in production only.
-			serviceWorker: { register: false }
+			serviceWorker: { register: false },
+
+			// Content-Security-Policy. SvelteKit adds the nonce to its own inline
+			// hydration script, which is why this belongs here and not in a
+			// hand-written header. Everything the app loads comes from its own
+			// origin, so the policy can stay narrow.
+			csp: {
+				mode: 'auto',
+				directives: {
+					'default-src': ['self'],
+					'script-src': ['self'],
+					// Svelte writes inline style attributes for transitions and the
+					// dossier's print colours; styles cannot execute script.
+					'style-src': ['self', 'unsafe-inline'],
+					'img-src': ['self', 'data:'],
+					'font-src': ['self'],
+					// The client only ever calls this app's own API routes.
+					'connect-src': ['self'],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'form-action': ['self'],
+					'frame-ancestors': ['none'],
+					'upgrade-insecure-requests': true
+				}
+			}
 		})
 	],
 	test: {

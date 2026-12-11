@@ -10,9 +10,12 @@ import { fetchPeriodData } from '$lib/ecamp/client';
 import { mapPeriodToProgram } from '$lib/ecamp/map';
 import { validateProgram } from '$lib/parser/validate';
 import { config } from '$lib/server/env';
-import { errorResponse, readSession } from '../_session';
+import { ecampDisabled, errorResponse, readSession } from '../_session';
 
 export const POST: RequestHandler = async ({ request, cookies }) => {
+	const disabled = ecampDisabled();
+	if (disabled) return disabled;
+
 	const jwt = readSession(cookies);
 	if (!jwt) return json({ error: 'Nicht bei eCamp angemeldet.' }, { status: 401 });
 

@@ -749,6 +749,7 @@ export const EXTRA_RECIPES: readonly Recipe[] = [
 			g('Griess', { amountPerPerson: 60, allergens: ['gluten'] }),
 			g('Milch', {
 				baseKey: 'milch',
+				unit: 'ml',
 				dietClass: 'animalProduct',
 				allergens: ['milch'],
 				perishability: 'frisch_3_tage'

@@ -6,6 +6,8 @@
  * and **pseudonyms only** (no real names ever enter the system).
  */
 
+import type { DietHabit } from '../diet/habits';
+
 /**
  * The controlled allergen list: the 14 declarable allergens plus nickel,
  * histamine and fructose (Kapitel 4). These string keys are the only allowed
@@ -42,4 +44,9 @@ export interface AllergyProfile {
 	pseudonym: string;
 	allergens: Allergen[];
 	severity: Severity;
+	/**
+	 * Dietary habits from the controlled list (`lib/diet/habits`): preferences,
+	 * never diagnoses — see that module for why there is no free-text field.
+	 */
+	habits?: DietHabit[];
 }

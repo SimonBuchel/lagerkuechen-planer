@@ -6,7 +6,7 @@
  * copes with different page formats, column counts and time windows.
  */
 
-import type { FilledRect, PageGeometry, TimeAxisInfo, Word } from './types';
+import type { FilledRect, TimeAxisInfo, Word } from './types';
 
 /** A derived day column: an x-range plus the words that make up its header. */
 export interface Column {

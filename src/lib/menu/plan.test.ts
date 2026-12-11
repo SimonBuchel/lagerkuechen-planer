@@ -52,3 +52,71 @@ describe('recipeIsHeavy', () => {
 		expect(recipeIsHeavy(recipeById('gemuesecurry-reis')!)).toBe(false);
 	});
 });
+
+describe('autoAssign respects the eater profiles', () => {
+	const slots: MealSlot[] = ['zmorge', 'zmittag', 'znacht'];
+
+	function allergensOf(id: string | null): string[] {
+		const r = recipeById(id);
+		return r ? r.ingredients.flatMap((i) => i.allergens) : [];
+	}
+
+	it('never auto-plans a dish containing an anaphylaxis allergen', () => {
+		const plan = autoAssign(emptyPlan(10), {
+			allergies: [{ pseudonym: 'TN-07', allergens: ['erdnuesse'], severity: 'anaphylaxie' }]
+		});
+		for (const day of plan.days) {
+			for (const slot of slots) {
+				expect(allergensOf(day.slots[slot])).not.toContain('erdnuesse');
+			}
+		}
+	});
+
+	it('still fills every core meal while avoiding the allergen', () => {
+		const plan = autoAssign(emptyPlan(7), {
+			allergies: [{ pseudonym: 'TN-01', allergens: ['schalenfruechte'], severity: 'anaphylaxie' }]
+		});
+		for (const day of plan.days) {
+			for (const slot of slots) {
+				expect(day.slots[slot]).not.toBeNull();
+			}
+		}
+	});
+
+	it('prefers dishes without an allergen even for a mere allergy', () => {
+		const withProfile = autoAssign(emptyPlan(10), {
+			allergies: [{ pseudonym: 'TN-02', allergens: ['erdnuesse'], severity: 'allergie' }]
+		});
+		const hits = withProfile.days.filter((d) =>
+			slots.some((s) => allergensOf(d.slots[s]).includes('erdnuesse'))
+		).length;
+		const blind = autoAssign(emptyPlan(10), {});
+		const blindHits = blind.days.filter((d) =>
+			slots.some((s) => allergensOf(d.slots[s]).includes('erdnuesse'))
+		).length;
+		expect(hits).toBeLessThanOrEqual(blindHits);
+	});
+
+	it('avoids pork for someone who does not eat it', () => {
+		const plan = autoAssign(emptyPlan(10), {
+			allergies: [
+				{
+					pseudonym: 'TN-03',
+					allergens: [],
+					severity: 'unvertraeglichkeit',
+					habits: ['kein_schweinefleisch']
+				}
+			]
+		});
+		const pork = /schwein|speck|schinken|salami|cervelat|wienerli|bratwurst|fleischk[äa]se/i;
+		const blind = autoAssign(emptyPlan(10), {});
+		const count = (p: typeof plan) =>
+			p.days.filter((d) =>
+				slots.some((s) => {
+					const r = recipeById(d.slots[s]);
+					return r ? r.ingredients.some((i) => pork.test(i.name)) : false;
+				})
+			).length;
+		expect(count(plan)).toBeLessThanOrEqual(count(blind));
+	});
+});

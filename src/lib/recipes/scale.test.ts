@@ -13,9 +13,7 @@ const noDiet: DietComposition = {
 	vegetarisch: 0,
 	vegan: 0,
 	halal: 0,
-	koscher: 0,
-	laktosefrei: 0,
-	glutenfrei: 0
+	koscher: 0
 };
 
 const spaghetti = RECIPES.find((r) => r.id === 'spaghetti-bolognese') as Recipe;

@@ -1,29 +1,62 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { session } from '$lib/stores/session.svelte';
-	import { ALLERGENS } from '$lib/allergens/data';
+	import {
+		clampedIntegerInput,
+		clampedInput,
+		LIMITS,
+		normalizeNumberField
+	} from '$lib/forms/number-field';
+	import { ALLERGENS, allergenLabel } from '$lib/allergens/data';
+	import { DIET_HABITS, habitLabel } from '$lib/diet/habits';
 	import { ROLE_LABELS } from '$lib/labels';
 	import { totalHeadcount } from '$lib/quantities/scale';
-	import {
-		SEASON_LABELS,
-		CAMP_TYPE_LABELS,
-		type Season,
-		type CampType
-	} from '$lib/menu/diet';
+	import { SEASON_LABELS, CAMP_TYPE_LABELS, type Season, type CampType } from '$lib/menu/diet';
 	import type { AgeBand, Role } from '$lib/quantities/types';
 	import type { Allergen, Severity } from '$lib/allergens/types';
+	import type { DietHabit } from '$lib/diet/habits';
+	import { SvelteSet } from 'svelte/reactivity';
 
 	const ROLES: Role[] = ['teilnehmende', 'leitende', 'kuechenteam', 'besuch'];
 	const AGE_BANDS: AgeBand[] = ['6-10', '11-14', '15-17', '18+'];
 	const SEASONS: Season[] = ['fruehling', 'sommer', 'herbst', 'winter'];
 	const CAMP_TYPES: CampType[] = ['zelt', 'haus'];
-	const SEVERITIES: { key: Severity; label: string }[] = [
-		{ key: 'unvertraeglichkeit', label: 'Unverträglichkeit' },
-		{ key: 'allergie', label: 'Allergie' },
-		{ key: 'anaphylaxie', label: 'Anaphylaxie' }
+	const SEVERITIES: { key: Severity; label: string; hint: string }[] = [
+		{ key: 'unvertraeglichkeit', label: 'Unverträglichkeit', hint: 'unangenehm, nicht gefährlich' },
+		{ key: 'allergie', label: 'Allergie', hint: 'muss gemieden werden' },
+		{ key: 'anaphylaxie', label: 'Anaphylaxie', hint: 'lebensgefährlich – wird nie eingeplant' }
+	];
+	/** Diet forms that are convictions, not medical facts (Kapitel 4). */
+	const DIET_FORMS: { key: 'vegetarisch' | 'vegan' | 'halal' | 'koscher'; label: string }[] = [
+		{ key: 'vegetarisch', label: 'Vegetarisch' },
+		{ key: 'vegan', label: 'Vegan' },
+		{ key: 'halal', label: 'Halal' },
+		{ key: 'koscher', label: 'Koscher' }
 	];
 
 	const ctx = session.context;
 	const heads = $derived(totalHeadcount(ctx.groups));
+	const campDays = $derived(session.program?.days.length ?? 0);
+
+	/** Intolerance counts are *derived* from the profiles — entered once, not twice. */
+	const allergenCounts = $derived.by(() => {
+		const counts: Partial<Record<Allergen, number>> = {};
+		for (const p of ctx.allergies) {
+			for (const a of p.allergens) counts[a] = (counts[a] ?? 0) + 1;
+		}
+		return counts;
+	});
+	/** "2 × ohne Laktose, 1 × ohne Gluten" — empty when nothing is recorded yet. */
+	const intolerancesNoted = $derived.by(() => {
+		const parts: string[] = [];
+		const lactose = allergenCounts.milch ?? 0;
+		const gluten = allergenCounts.gluten ?? 0;
+		if (lactose > 0) parts.push(`${lactose} × ohne Laktose`);
+		if (gluten > 0) parts.push(`${gluten} × ohne Gluten`);
+		return parts.join(', ');
+	});
+	const severeCount = $derived(ctx.allergies.filter((a) => a.severity === 'anaphylaxie').length);
+	const budgetTotal = $derived(heads * campDays * ctx.budgetPerPersonDay);
 
 	function addGroup() {
 		ctx.groups.push({ role: 'teilnehmende', ageBand: '11-14', count: 0 });
@@ -47,24 +80,34 @@
 
 	let newPseudonym = $state('');
 	let newSeverity = $state<Severity>('allergie');
-	let newAllergens = $state<Set<Allergen>>(new Set());
+	const newAllergens = new SvelteSet<Allergen>();
+	const newHabits = new SvelteSet<DietHabit>();
+
 	function toggleAllergen(a: Allergen) {
-		const next = new Set(newAllergens);
-		next.has(a) ? next.delete(a) : next.add(a);
-		newAllergens = next;
+		if (newAllergens.has(a)) newAllergens.delete(a);
+		else newAllergens.add(a);
 	}
-	function addAllergy() {
-		if (!newPseudonym.trim() || newAllergens.size === 0) return;
+	function toggleHabit(h: DietHabit) {
+		if (newHabits.has(h)) newHabits.delete(h);
+		else newHabits.add(h);
+	}
+	const canAdd = $derived(
+		newPseudonym.trim().length > 0 && (newAllergens.size > 0 || newHabits.size > 0)
+	);
+	function addProfile() {
+		if (!canAdd) return;
 		ctx.allergies.push({
 			pseudonym: newPseudonym.trim(),
 			allergens: [...newAllergens],
-			severity: newSeverity
+			severity: newSeverity,
+			habits: [...newHabits]
 		});
 		newPseudonym = '';
-		newAllergens = new Set();
+		newAllergens.clear();
+		newHabits.clear();
 		newSeverity = 'allergie';
 	}
-	function removeAllergy(i: number) {
+	function removeProfile(i: number) {
 		ctx.allergies.splice(i, 1);
 	}
 </script>
@@ -79,27 +122,39 @@
 	</p>
 
 	<!-- Live-Zusammenfassung -->
-	<div class="mt-4 flex flex-wrap gap-4 rounded-xl bg-gray-900 p-4 text-white">
+	<div class="mt-4 flex flex-wrap gap-x-6 gap-y-3 rounded-xl bg-gray-900 p-4 text-white">
 		<div>
 			<div class="text-2xl font-bold">{heads}</div>
-			<div class="text-xs text-gray-400 uppercase">Personen</div>
+			<div class="text-[10px] text-gray-400 uppercase">Personen</div>
 		</div>
 		<div>
-			<div class="text-2xl font-bold">{ctx.diet.vegetarisch}</div>
-			<div class="text-xs text-gray-400 uppercase">Vegetarisch</div>
+			<div class="text-2xl font-bold">{ctx.diet.vegetarisch + ctx.diet.vegan}</div>
+			<div class="text-[10px] text-gray-400 uppercase">
+				Vegi ({ctx.diet.vegetarisch} / {ctx.diet.vegan} vegan)
+			</div>
 		</div>
 		<div>
-			<div class="text-2xl font-bold">{ctx.diet.vegan}</div>
-			<div class="text-xs text-gray-400 uppercase">Vegan</div>
+			<div class="text-2xl font-bold {severeCount > 0 ? 'text-red-400' : ''}">
+				{ctx.allergies.length}
+			</div>
+			<div class="text-[10px] text-gray-400 uppercase">
+				Profile{#if severeCount > 0}<span class="text-red-400">
+						· {severeCount} Anaphylaxie</span
+					>{/if}
+			</div>
 		</div>
 		<div>
-			<div class="text-2xl font-bold">{ctx.allergies.length}</div>
-			<div class="text-xs text-gray-400 uppercase">Allergien</div>
+			<div class="text-2xl font-bold">CHF {ctx.budgetPerPersonDay.toFixed(2)}</div>
+			<div class="text-[10px] text-gray-400 uppercase">pro Person/Tag</div>
 		</div>
-		<div>
-			<div class="text-2xl font-bold">CHF {ctx.budgetPerPersonDay}</div>
-			<div class="text-xs text-gray-400 uppercase">Budget/Person/Tag</div>
-		</div>
+		{#if campDays > 0}
+			<div>
+				<div class="text-2xl font-bold">CHF {budgetTotal.toFixed(0)}</div>
+				<div class="text-[10px] text-gray-400 uppercase">
+					Rahmen für {campDays} Tage
+				</div>
+			</div>
+		{/if}
 	</div>
 
 	<div class="mt-6 grid gap-5 lg:grid-cols-2">
@@ -132,6 +187,7 @@
 		<!-- Personen -->
 		<section class="rounded-xl border border-gray-200 bg-white p-5">
 			<h2 class="font-semibold text-gray-900">👥 Personen</h2>
+			<p class="mt-0.5 text-xs text-gray-500">Rolle, Alter und Anzahl – steuert die Mengen.</p>
 			<div class="mt-3 space-y-2">
 				{#each ctx.groups as g, i (i)}
 					<div class="flex flex-wrap items-center gap-2">
@@ -144,8 +200,11 @@
 						<input
 							type="number"
 							min="0"
+							max={LIMITS.countPerGroup}
 							class="w-20 rounded-lg border-gray-300 text-sm"
-							bind:value={g.count}
+							value={g.count}
+							oninput={(e) => (g.count = clampedIntegerInput(e, 0, LIMITS.countPerGroup))}
+							onblur={(e) => normalizeNumberField(e, g.count)}
 						/>
 						<button
 							class="text-gray-300 hover:text-red-600"
@@ -161,37 +220,54 @@
 			>
 		</section>
 
-		<!-- Ernährung -->
+		<!-- Ernährungsformen -->
 		<section class="rounded-xl border border-gray-200 bg-white p-5">
 			<h2 class="font-semibold text-gray-900">🥗 Ernährungsformen</h2>
 			<p class="mt-0.5 text-xs text-gray-500">
-				Anzahl Personen je Form (steuert den Vegi-Anteil im Menü).
+				Anzahl Personen je Form – steuert den Vegi-Anteil im Menü.
 			</p>
-			<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-				{#each [['vegetarisch', 'Vegetarisch'], ['vegan', 'Vegan'], ['laktosefrei', 'Laktosefrei'], ['glutenfrei', 'Glutenfrei'], ['halal', 'Halal'], ['koscher', 'Koscher']] as [key, label] (key)}
+			<div class="mt-3 grid grid-cols-2 gap-3">
+				{#each DIET_FORMS as form (form.key)}
 					<label class="text-sm text-gray-600"
-						>{label}
+						>{form.label}
 						<input
 							type="number"
 							min="0"
+							max={LIMITS.dietCount}
 							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-							bind:value={ctx.diet[key as keyof typeof ctx.diet]}
+							value={ctx.diet[form.key]}
+							oninput={(e) => (ctx.diet[form.key] = clampedIntegerInput(e, 0, LIMITS.dietCount))}
+							onblur={(e) => normalizeNumberField(e, ctx.diet[form.key])}
 						/>
 					</label>
 				{/each}
 			</div>
+			<p class="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">
+				<strong>Laktose- und glutenfrei gehören nicht hierher.</strong> Das sind
+				Unverträglichkeiten, keine Ernährungsformen – erfasse sie unten bei «Allergien & Ernährung»,
+				dann kennt der Planer auch den Schweregrad.
+				{#if intolerancesNoted}
+					<br />Bereits erfasst: {intolerancesNoted}.
+				{/if}
+			</p>
 		</section>
 
 		<!-- Küche -->
 		<section class="rounded-xl border border-gray-200 bg-white p-5">
 			<h2 class="font-semibold text-gray-900">🍳 Küchenausstattung</h2>
+			<p class="mt-0.5 text-xs text-gray-500">
+				Begrenzt, was gekocht werden kann – ohne Ofen fallen Ofengerichte automatisch weg.
+			</p>
 			<div class="mt-3 space-y-2 text-sm text-gray-600">
 				<label class="flex items-center justify-between gap-2"
 					>Gasbrenner / Kochstellen<input
 						type="number"
 						min="0"
+						max={LIMITS.burners}
 						class="w-24 rounded-lg border-gray-300"
-						bind:value={ctx.equipment.gasbrenner}
+						value={ctx.equipment.gasbrenner}
+						oninput={(e) => (ctx.equipment.gasbrenner = clampedIntegerInput(e, 0, LIMITS.burners))}
+						onblur={(e) => normalizeNumberField(e, ctx.equipment.gasbrenner)}
 					/></label
 				>
 				<label class="flex items-center justify-between gap-2"
@@ -213,70 +289,169 @@
 					>Kühlkapazität (Liter)<input
 						type="number"
 						min="0"
+						max={LIMITS.fridgeLiters}
 						class="w-24 rounded-lg border-gray-300"
-						bind:value={ctx.equipment.kuehlkapazitaetLiter}
-					/></label
-				>
-				<label class="flex items-center justify-between gap-2"
-					>Budget CHF/Person/Tag<input
-						type="number"
-						min="0"
-						step="0.5"
-						class="w-24 rounded-lg border-gray-300"
-						bind:value={ctx.budgetPerPersonDay}
+						value={ctx.equipment.kuehlkapazitaetLiter}
+						oninput={(e) =>
+							(ctx.equipment.kuehlkapazitaetLiter = clampedIntegerInput(e, 0, LIMITS.fridgeLiters))}
+						onblur={(e) => normalizeNumberField(e, ctx.equipment.kuehlkapazitaetLiter)}
 					/></label
 				>
 			</div>
 		</section>
 
-		<!-- Allergien -->
+		<!-- Budget -->
 		<section class="rounded-xl border border-gray-200 bg-white p-5">
-			<h2 class="font-semibold text-gray-900">⚠️ Allergien</h2>
-			<p class="mt-0.5 text-xs text-gray-500">Nur Pseudonyme (z. B. TN-07) – keine Klarnamen.</p>
-			<ul class="mt-2 space-y-1 text-sm">
-				{#each ctx.allergies as a, i (i)}
-					<li class="flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1">
-						<span class="font-mono font-medium">{a.pseudonym}</span>
-						<span
-							class="text-xs {a.severity === 'anaphylaxie'
-								? 'font-semibold text-red-600'
-								: 'text-gray-500'}">{a.severity}</span
+			<h2 class="font-semibold text-gray-900">💰 Budget</h2>
+			<p class="mt-0.5 text-xs text-gray-500">
+				Richtwert für Lagerküchen: CHF 10–14 pro Person und Tag.
+			</p>
+			<div class="mt-3 space-y-3 text-sm text-gray-600">
+				<label class="block"
+					>Budget CHF pro Person und Tag
+					<div class="mt-1 flex items-center gap-3">
+						<input
+							type="range"
+							min="5"
+							max="25"
+							step="0.5"
+							class="flex-1 accent-sky-600"
+							bind:value={ctx.budgetPerPersonDay}
+						/>
+						<input
+							type="number"
+							min="0"
+							max={LIMITS.budgetPerPersonDay}
+							step="0.5"
+							class="w-20 rounded-lg border-gray-300 text-sm"
+							value={ctx.budgetPerPersonDay}
+							oninput={(e) =>
+								(ctx.budgetPerPersonDay = clampedInput(e, 0, LIMITS.budgetPerPersonDay))}
+							onblur={(e) => normalizeNumberField(e, ctx.budgetPerPersonDay)}
+						/>
+					</div>
+				</label>
+				<label class="flex items-start gap-2">
+					<input type="checkbox" class="mt-0.5 rounded" bind:checked={ctx.grossverbraucher} />
+					<span
+						>Grossverbraucher-Gebinde
+						<span class="block text-xs text-gray-400">
+							Grosspackungen (5 kg / 10 l) statt Ladenpackungen – günstiger, aber mehr Rest.
+						</span>
+					</span>
+				</label>
+				<div class="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+					{#if campDays > 0}
+						Rahmen: <strong
+							>{heads} Personen × {campDays} Tage × CHF {ctx.budgetPerPersonDay.toFixed(2)}
+							= CHF {budgetTotal.toFixed(2)}</strong
 						>
-						<span class="truncate text-xs text-gray-400">{a.allergens.join(', ')}</span>
-						<button
-							class="ml-auto text-gray-300 hover:text-red-600"
-							onclick={() => removeAllergy(i)}
-							aria-label="entfernen">✕</button
+					{:else}
+						Sobald ein Programm importiert ist, steht hier der Gesamtrahmen.
+					{/if}
+					<br />Die tatsächlich geplanten Kosten zeigt die Einkaufsseite.
+				</div>
+			</div>
+		</section>
+
+		<!-- Allergien & Ernährung -->
+		<section class="rounded-xl border border-gray-200 bg-white p-5 lg:col-span-2">
+			<h2 class="font-semibold text-gray-900">⚠️ Allergien &amp; Ernährung</h2>
+			<p class="mt-0.5 text-xs text-gray-500">
+				Eine Zeile pro Person, <strong>nur Pseudonyme</strong> (z. B. TN-07) – keine Klarnamen. Der Planer
+				meidet diese Gerichte aktiv; bei Anaphylaxie werden sie nie automatisch eingeplant.
+			</p>
+
+			{#if ctx.allergies.length > 0}
+				<ul class="mt-3 space-y-1.5 text-sm">
+					{#each ctx.allergies as a, i (i)}
+						<li
+							class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2 py-1.5 {a.severity ===
+							'anaphylaxie'
+								? 'bg-red-50'
+								: 'bg-gray-50'}"
 						>
-					</li>
-				{/each}
-			</ul>
-			<div class="mt-3 space-y-2 rounded-lg border border-dashed border-gray-300 p-2">
+							<span class="font-mono font-medium">{a.pseudonym}</span>
+							{#if a.allergens.length > 0}
+								<span
+									class="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase {a.severity ===
+									'anaphylaxie'
+										? 'bg-red-600 text-white'
+										: a.severity === 'allergie'
+											? 'bg-amber-500 text-white'
+											: 'bg-gray-300 text-gray-700'}"
+									>{SEVERITIES.find((s) => s.key === a.severity)?.label}</span
+								>
+								<span class="text-xs text-gray-600"
+									>{a.allergens.map(allergenLabel).join(', ')}</span
+								>
+							{/if}
+							{#if a.habits && a.habits.length > 0}
+								<span class="text-xs text-gray-400">· {a.habits.map(habitLabel).join(', ')}</span>
+							{/if}
+							<button
+								class="ml-auto text-gray-300 hover:text-red-600"
+								onclick={() => removeProfile(i)}
+								aria-label="entfernen">✕</button
+							>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			<div class="mt-3 space-y-3 rounded-lg border border-dashed border-gray-300 p-3">
 				<div class="flex flex-wrap items-center gap-2">
 					<input
 						type="text"
 						placeholder="Pseudonym (TN-07)"
-						class="w-32 rounded-lg border-gray-300 text-sm"
+						class="w-36 rounded-lg border-gray-300 text-sm"
 						bind:value={newPseudonym}
 					/>
 					<select class="rounded-lg border-gray-300 text-sm" bind:value={newSeverity}>
 						{#each SEVERITIES as s (s.key)}<option value={s.key}>{s.label}</option>{/each}
 					</select>
+					<span class="text-xs text-gray-400"
+						>{SEVERITIES.find((s) => s.key === newSeverity)?.hint}</span
+					>
 					<button
-						class="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700"
-						onclick={addAllergy}>hinzufügen</button
+						class="ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-white {canAdd
+							? 'bg-sky-600 hover:bg-sky-700'
+							: 'cursor-not-allowed bg-gray-300'}"
+						disabled={!canAdd}
+						onclick={addProfile}>hinzufügen</button
 					>
 				</div>
-				<div class="flex flex-wrap gap-1">
-					{#each ALLERGENS as al (al.key)}
-						<button
-							type="button"
-							onclick={() => toggleAllergen(al.key)}
-							class="rounded-full px-2 py-0.5 text-[11px] {newAllergens.has(al.key)
-								? 'bg-amber-500 text-white'
-								: 'bg-gray-100 text-gray-500 hover:bg-gray-200'}">{al.label}</button
-						>
-					{/each}
+
+				<div>
+					<div class="text-[11px] font-semibold text-gray-500 uppercase">Allergene</div>
+					<div class="mt-1 flex flex-wrap gap-1">
+						{#each ALLERGENS as al (al.key)}
+							<button
+								type="button"
+								onclick={() => toggleAllergen(al.key)}
+								class="rounded-full px-2 py-0.5 text-[11px] {newAllergens.has(al.key)
+									? 'bg-amber-500 text-white'
+									: 'bg-gray-100 text-gray-500 hover:bg-gray-200'}">{al.label}</button
+							>
+						{/each}
+					</div>
+				</div>
+
+				<div>
+					<div class="text-[11px] font-semibold text-gray-500 uppercase">
+						Gewohnheiten <span class="font-normal normal-case">(keine Gesundheitsdaten)</span>
+					</div>
+					<div class="mt-1 flex flex-wrap gap-1">
+						{#each DIET_HABITS as h (h.key)}
+							<button
+								type="button"
+								onclick={() => toggleHabit(h.key)}
+								class="rounded-full px-2 py-0.5 text-[11px] {newHabits.has(h.key)
+									? 'bg-sky-600 text-white'
+									: 'bg-gray-100 text-gray-500 hover:bg-gray-200'}">{h.label}</button
+							>
+						{/each}
+					</div>
 				</div>
 			</div>
 		</section>
@@ -284,7 +459,7 @@
 
 	<div class="mt-6 flex justify-end">
 		<a
-			href="/menu"
+			href={resolve('/menu')}
 			class="inline-flex items-center rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-700"
 			>Weiter zum Menüplan →</a
 		>

@@ -11,22 +11,43 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import Anthropic from '@anthropic-ai/sdk';
 import { config as serverEnv, isConfigured } from '$lib/server/env';
-import {
-	aiPlanSchema,
-	buildAiMessages,
-	validateAssignment,
-	type AiPlanInput
-} from '$lib/menu/ai';
+import { aiPlanSchema, buildAiMessages, validateAssignment, type AiPlanInput } from '$lib/menu/ai';
+import { clientKey, RateLimiter } from '$lib/server/ratelimit';
+
+/**
+ * Every call here costs money, so the budget is deliberately tight: a handful
+ * of plan generations per minute is far more than a person needs, and it caps
+ * what a runaway script or a stolen endpoint can spend.
+ */
+const limiter = new RateLimiter({ limit: 5, windowMs: 60_000 });
+
+/** Guards against a payload that would blow up the prompt (and the bill). */
+const MAX_DAYS = 60;
+const MAX_CATALOG = 500;
+const MAX_BODY_BYTES = 512 * 1024;
 
 // Give the serverless function room for one thinking model call (Vercel Hobby: max 60s).
 export const config = { maxDuration: 60 };
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	if (!isConfigured.ai) {
 		return json(
 			{ error: 'KI-Planer ist nicht konfiguriert (ANTHROPIC_API_KEY fehlt).' },
 			{ status: 503 }
 		);
+	}
+
+	const quota = limiter.check(clientKey(request, getClientAddress));
+	if (!quota.allowed) {
+		return json(
+			{ error: 'Zu viele KI-Anfragen in kurzer Zeit. Bitte kurz warten.' },
+			{ status: 429, headers: { 'retry-after': String(quota.retryAfterSeconds) } }
+		);
+	}
+
+	const declaredLength = Number(request.headers.get('content-length') ?? 0);
+	if (declaredLength > MAX_BODY_BYTES) {
+		return json({ error: 'Anfrage zu gross.' }, { status: 413 });
 	}
 
 	let input: AiPlanInput;
@@ -35,8 +56,14 @@ export const POST: RequestHandler = async ({ request }) => {
 	} catch {
 		return json({ error: 'Ungültige Anfrage.' }, { status: 400 });
 	}
-	if (!input?.days?.length || !input?.catalog?.length) {
+	if (!Array.isArray(input?.days) || !Array.isArray(input?.catalog)) {
+		return json({ error: 'Ungültige Anfrage.' }, { status: 400 });
+	}
+	if (input.days.length === 0 || input.catalog.length === 0) {
 		return json({ error: 'Kein Programm oder keine Rezepte vorhanden.' }, { status: 400 });
+	}
+	if (input.days.length > MAX_DAYS || input.catalog.length > MAX_CATALOG) {
+		return json({ error: 'Programm oder Rezeptliste zu gross.' }, { status: 413 });
 	}
 
 	const client = new Anthropic({ apiKey: serverEnv.anthropicApiKey });

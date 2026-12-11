@@ -1,3 +1,7 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+</script>
+
 <svelte:head><title>Nutzungsbedingungen – Lagerküchen-Planer</title></svelte:head>
 
 <div class="mx-auto prose max-w-2xl px-4 py-10 prose-headings:font-bold">
@@ -41,7 +45,7 @@
 	</p>
 
 	<h2>6. Datenschutz</h2>
-	<p>Es gilt die <a href="/datenschutz">Datenschutzerklärung</a>.</p>
+	<p>Es gilt die <a href={resolve('/datenschutz')}>Datenschutzerklärung</a>.</p>
 
 	<h2>7. Änderungen</h2>
 	<p>Wir können diese Bedingungen anpassen; die jeweils aktuelle Fassung gilt.</p>

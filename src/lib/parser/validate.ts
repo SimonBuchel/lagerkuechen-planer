@@ -41,8 +41,7 @@ export function validateProgram(p: ParsedProgram): void {
 		}
 	}
 	if (dated.length) {
-		const span =
-			(Date.parse(dated[dated.length - 1]) - Date.parse(dated[0])) / 86_400_000 + 1;
+		const span = (Date.parse(dated[dated.length - 1]) - Date.parse(dated[0])) / 86_400_000 + 1;
 		if (span > 0 && span > p.days.length + 2) {
 			p.warnings.push('Lücke in den Tagesdaten – evtl. fehlt eine Spalte.');
 		}

@@ -42,16 +42,34 @@
 		}
 	});
 
-	let svg = $state('');
+	/**
+	 * The QR code as a data URL rather than inline SVG markup.
+	 *
+	 * The library only ever emits generated paths, so injecting its SVG was not
+	 * actually exploitable — but an `{@html}` in the page is a standing invitation
+	 * for the next person to put something user-controlled through it. An
+	 * `<img src=…>` cannot execute anything, and it needs no CSP exception
+	 * beyond `img-src data:`.
+	 */
+	let qrDataUrl = $state('');
 	$effect(() => {
-		const p = payloadOrError.payload;
-		if (!p) {
-			svg = '';
+		const payload = payloadOrError.payload;
+		if (!payload) {
+			qrDataUrl = '';
 			return;
 		}
-		QRCode.toString(p, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 })
-			.then((s) => (svg = s))
-			.catch(() => (svg = ''));
+		let cancelled = false;
+		QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 448 })
+			.then((url) => {
+				if (!cancelled) qrDataUrl = url;
+			})
+			.catch(() => {
+				if (!cancelled) qrDataUrl = '';
+			});
+		// A newer payload must win even if an older render resolves later.
+		return () => {
+			cancelled = true;
+		};
 	});
 </script>
 
@@ -102,8 +120,8 @@
 		<div class="flex flex-col items-center justify-start">
 			{#if payloadOrError.error}
 				<p class="text-sm text-red-600">{payloadOrError.error}</p>
-			{:else if svg}
-				<div class="w-56 [&>svg]:h-full [&>svg]:w-full">{@html svg}</div>
+			{:else if qrDataUrl}
+				<img class="h-56 w-56" src={qrDataUrl} alt="QR-Code der Einzahlung" />
 				<p class="mt-2 text-center text-xs text-gray-500">
 					Empfänger {creditorName} · CHF {amount.toFixed(2)}
 				</p>

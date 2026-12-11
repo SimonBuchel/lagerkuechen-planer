@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { session } from '$lib/stores/session.svelte';
+	import { resolve } from '$app/paths';
+	import { ensurePlan, session } from '$lib/stores/session.svelte';
 	import { MENU_SLOTS, recipeById, SLOT_LABELS } from '$lib/menu/plan';
 	import { scaleRecipe } from '$lib/recipes/scale';
 	import { buildShoppingList } from '$lib/shopping/aggregate';
@@ -7,17 +8,20 @@
 	import { computeBudget } from '$lib/budget/budget';
 	import { cookingWindow, wakeUpTime } from '$lib/quantities/timing';
 	import { allergenLabel } from '$lib/allergens/data';
+	import { habitLabel } from '$lib/diet/habits';
+	import { buildHygieneSheet } from '$lib/dossier/hygiene';
 	import { totalHeadcount } from '$lib/quantities/scale';
-	import {
-		CAMP_TYPE_LABELS,
-		SEASON_LABELS,
-		recipeDietProfile,
-		vegiPortions
-	} from '$lib/menu/diet';
+	import { CAMP_TYPE_LABELS, SEASON_LABELS, recipeDietProfile, vegiPortions } from '$lib/menu/diet';
 
 	const plan = $derived(session.plan);
 	const program = $derived(session.program);
 	const ctx = session.context;
+
+	// A plan is normally created at import time; this repairs a missing or stale
+	// one so the page works no matter which route the user took to get here.
+	$effect(() => {
+		ensurePlan();
+	});
 
 	const heads = $derived(totalHeadcount(ctx.groups));
 	const vegiCount = $derived(vegiPortions(ctx.diet.vegetarisch, ctx.diet.vegan));
@@ -56,7 +60,8 @@
 						}
 					: null;
 				const profile = recipeDietProfile(recipe);
-				const needsVegi = (profile === 'meat-with-vegi' || profile === 'meat-only') && vegiCount > 0;
+				const needsVegi =
+					(profile === 'meat-with-vegi' || profile === 'meat-only') && vegiCount > 0;
 				return { slot, recipe, scaled, schedule, needsVegi };
 			}).filter((m) => m !== null);
 			return { index: i, date: d.date, meals };
@@ -87,6 +92,25 @@
 	const dryStore = $derived(
 		shopping?.runs.find((r) => r.id === 'vor')?.byCategory.flatMap((c) => c.items) ?? []
 	);
+
+	/** Largest fresh volume a single run brings in — drives a hygiene warning. */
+	const peakFreshLiters = $derived(
+		Math.max(0, ...(shopping?.runs ?? []).map((r) => r.fridgeLiters))
+	);
+
+	const hygiene = $derived(
+		buildHygieneSheet({
+			campType: ctx.campType,
+			season: ctx.season,
+			heads,
+			equipment: ctx.equipment,
+			allergies: ctx.allergies,
+			peakFreshLiters
+		})
+	);
+
+	/** Everyone with a habit worth printing for the kitchen. */
+	const withHabits = $derived(ctx.allergies.filter((a) => (a.habits ?? []).length > 0));
 </script>
 
 <svelte:head>
@@ -96,13 +120,15 @@
 <div class="dossier">
 	<div class="no-print controls">
 		<button onclick={() => window.print()}>🖨 Drucken / als PDF speichern</button>
-		<a href="/einkauf">← zurück</a>
-		<span>Tipp: Ränder «normal», Hintergrundgrafiken nicht nötig – Farben sind druckfest gesetzt.</span>
+		<a href={resolve('/einkauf')}>← zurück</a>
+		<span
+			>Tipp: Ränder «normal», Hintergrundgrafiken nicht nötig – Farben sind druckfest gesetzt.</span
+		>
 	</div>
 
 	{#if !plan}
 		<p class="empty">
-			Kein Menüplan vorhanden. <a href="/menu">Zum Menüplan →</a>
+			Kein Menüplan vorhanden. <a href={resolve('/menu')}>Zum Menüplan →</a>
 		</p>
 	{:else}
 		<!-- 1. Deckblatt -->
@@ -110,7 +136,9 @@
 			<div class="cover-head">
 				<div class="brand">🍲 Lagerküche</div>
 				<h1>Küchendossier</h1>
-				<p class="lead">{program?.camp ? `Camp ${program.camp}` : 'Lager'} · {plan.days.length} Tage</p>
+				<p class="lead">
+					{program?.camp ? `Camp ${program.camp}` : 'Lager'} · {plan.days.length} Tage
+				</p>
 			</div>
 
 			<div class="meta">
@@ -119,10 +147,16 @@
 				<div><span class="k">Vegan</span><span class="v">{ctx.diet.vegan}</span></div>
 				<div><span class="k">Allergien</span><span class="v">{ctx.allergies.length}</span></div>
 				<div><span class="k">Saison</span><span class="v">{SEASON_LABELS[ctx.season]}</span></div>
-				<div><span class="k">Lagerart</span><span class="v">{CAMP_TYPE_LABELS[ctx.campType]}</span></div>
-				<div><span class="k">Ofen</span><span class="v">{ctx.equipment.backofen ? 'ja' : 'nein'}</span></div>
+				<div>
+					<span class="k">Lagerart</span><span class="v">{CAMP_TYPE_LABELS[ctx.campType]}</span>
+				</div>
+				<div>
+					<span class="k">Ofen</span><span class="v">{ctx.equipment.backofen ? 'ja' : 'nein'}</span>
+				</div>
 				<div><span class="k">Grösster Kessel</span><span class="v">{largestKettle} l</span></div>
-				<div><span class="k">Budget/Pers./Tag</span><span class="v">CHF {ctx.budgetPerPersonDay}</span></div>
+				<div>
+					<span class="k">Budget/Pers./Tag</span><span class="v">CHF {ctx.budgetPerPersonDay}</span>
+				</div>
 			</div>
 
 			<table class="notfall">
@@ -148,7 +182,7 @@
 				<table class="big grid">
 					<thead>
 						<tr>
-							<th>Pseudonym</th><th>Schweregrad</th><th>Allergene</th>
+							<th>Pseudonym</th><th>Schweregrad</th><th>Allergene</th><th>Gewohnheiten</th>
 							<th>Klarname (handschriftlich)</th>
 						</tr>
 					</thead>
@@ -156,8 +190,16 @@
 						{#each ctx.allergies as a (a.pseudonym)}
 							<tr class={a.severity === 'anaphylaxie' ? 'severe' : ''}>
 								<td class="mono">{a.pseudonym}</td>
-								<td>{a.severity}{a.severity === 'anaphylaxie' ? ' ⚠' : ''}</td>
-								<td>{a.allergens.map(allergenLabel).join(', ')}</td>
+								<td
+									>{a.allergens.length ? a.severity : '–'}{a.severity === 'anaphylaxie' &&
+									a.allergens.length
+										? ' ⚠'
+										: ''}</td
+								>
+								<td>{a.allergens.length ? a.allergens.map(allergenLabel).join(', ') : '–'}</td>
+								<td
+									>{(a.habits ?? []).length ? (a.habits ?? []).map(habitLabel).join(', ') : '–'}</td
+								>
 								<td></td>
 							</tr>
 						{/each}
@@ -168,19 +210,88 @@
 					bereit. Verantwortung bei der Lagerleitung, Rücksprache mit den Eltern.
 				</p>
 			{/if}
+			{#if withHabits.length > 0}
+				<h3>Was die Küche sonst noch wissen muss</h3>
+				<ul class="habits">
+					{#each withHabits as a (a.pseudonym)}
+						<li>
+							<span class="mono">{a.pseudonym}</span>: {(a.habits ?? []).map(habitLabel).join(', ')}
+						</li>
+					{/each}
+				</ul>
+				<p class="hint">
+					Gewohnheiten und Vorlieben – keine medizinischen Angaben. Gesundheitliche Themen, die hier
+					nicht hingehören (z. B. eine Essstörung), bleiben bei der Lagerleitung und werden mit den
+					Eltern direkt besprochen, nicht im Dossier festgehalten.
+				</p>
+			{/if}
+		</section>
+
+		<!-- 2b. Hygieneblatt -->
+		<section class="sheet">
+			<h2>
+				Hygieneblatt <span class="sub"
+					>– {ctx.campType === 'zelt' ? 'Zeltlager' : 'Hauslager'}, {heads} Personen, in der Küche aufhängen</span
+				>
+			</h2>
+			{#if hygiene.warnings.length > 0}
+				<div class="hyg-warnings">
+					<strong>Vor dem Lager klären:</strong>
+					<ul>
+						{#each hygiene.warnings as w, i (i)}<li>{w}</li>{/each}
+					</ul>
+				</div>
+			{/if}
+			{#each hygiene.sections as sec (sec.title)}
+				<h3>{sec.title}</h3>
+				<ul class="hyg">
+					{#each sec.items as item (item.title)}
+						<li class={item.critical ? 'crit' : ''}>
+							<strong>{item.title}:</strong>
+							{item.detail}
+							{#if item.because}<span class="because">{item.because}</span>{/if}
+						</li>
+					{/each}
+				</ul>
+			{/each}
+			<table class="temps grid">
+				<thead>
+					<tr
+						><th>Tag</th>{#each days as day (day.index)}<th>{day.index + 1}</th>{/each}</tr
+					>
+				</thead>
+				<tbody>
+					<tr>
+						<td>Kühltemperatur °C</td>
+						{#each days as day (day.index)}<td></td>{/each}
+					</tr>
+					<tr>
+						<td>Visum Küche</td>
+						{#each days as day (day.index)}<td></td>{/each}
+					</tr>
+				</tbody>
+			</table>
+			<p class="hint">
+				Richtwerte für Gemeinschaftsverpflegung, zusammengestellt für dieses Lager. Die
+				Verantwortung für die Umsetzung liegt bei der Lagerleitung.
+			</p>
 		</section>
 
 		<!-- 3. Menü-Übersicht -->
 		<section class="sheet">
 			<h2>Menü-Übersicht</h2>
-			<table class="grid overview">
+			<table class="overview grid">
 				<thead>
-					<tr><th>Tag</th>{#each MENU_SLOTS as s (s)}<th>{SLOT_LABELS[s]}</th>{/each}</tr>
+					<tr
+						><th>Tag</th>{#each MENU_SLOTS as s (s)}<th>{SLOT_LABELS[s]}</th>{/each}</tr
+					>
 				</thead>
 				<tbody>
 					{#each days as day (day.index)}
 						<tr>
-							<td class="daycell"><strong>Tag {day.index + 1}</strong>{day.date ? `\n${day.date}` : ''}</td>
+							<td class="daycell"
+								><strong>Tag {day.index + 1}</strong>{day.date ? `\n${day.date}` : ''}</td
+							>
 							{#each MENU_SLOTS as s (s)}
 								<td>{day.meals.find((m) => m.slot === s)?.recipe.name ?? '–'}</td>
 							{/each}
@@ -188,7 +299,9 @@
 					{/each}
 				</tbody>
 			</table>
-			<p class="hint">Mengen auf {heads} Personen. Vegi-Varianten stehen auf den Kochtag-Blättern.</p>
+			<p class="hint">
+				Mengen auf {heads} Personen. Vegi-Varianten stehen auf den Kochtag-Blättern.
+			</p>
 		</section>
 
 		<!-- 4. Kochtag-Blätter -->
@@ -241,9 +354,9 @@
 					{#if run.fridgeWarning}<p class="warn">⚠ {run.fridgeWarning}</p>{/if}
 					{#each run.byCategory as cat (cat.category)}
 						<h3>{STORE_LABELS[cat.category]}</h3>
-						<table class="tight grid shop">
+						<table class="tight shop grid">
 							<tbody>
-								{#each cat.items as item (item.name)}
+								{#each cat.items as item (item.name + '|' + item.unit)}
 									<tr>
 										<td class="check">☐</td>
 										<td class="qty">{item.packs} × {item.packLabel}</td>
@@ -280,9 +393,21 @@
 			<section class="sheet">
 				<h2>Budget</h2>
 				<div class="meta small">
-					<div><span class="k">Geplant total</span><span class="v">CHF {budget.plannedTotal.toFixed(2)}</span></div>
-					<div><span class="k">Ziel total</span><span class="v">CHF {budget.targetTotal.toFixed(2)}</span></div>
-					<div><span class="k">Pro Pers./Tag</span><span class="v">CHF {budget.plannedPerPersonDay.toFixed(2)}</span></div>
+					<div>
+						<span class="k">Geplant total</span><span class="v"
+							>CHF {budget.plannedTotal.toFixed(2)}</span
+						>
+					</div>
+					<div>
+						<span class="k">Ziel total</span><span class="v"
+							>CHF {budget.targetTotal.toFixed(2)}</span
+						>
+					</div>
+					<div>
+						<span class="k">Pro Pers./Tag</span><span class="v"
+							>CHF {budget.plannedPerPersonDay.toFixed(2)}</span
+						>
+					</div>
 					<div><span class="k">Personentage</span><span class="v">{budget.personDays}</span></div>
 				</div>
 				<table class="tight grid">
@@ -528,6 +653,57 @@
 	.warn {
 		font-weight: 700;
 		color: #b45309;
+	}
+	/* Hygiene sheet */
+	.hyg {
+		margin: 0.2rem 0 0.6rem;
+		padding-left: 1.1rem;
+		font-size: 0.92em;
+		line-height: 1.45;
+	}
+	.hyg li {
+		margin-bottom: 0.3rem;
+	}
+	.hyg li.crit {
+		list-style: none;
+		margin-left: -1.1rem;
+		padding: 0.25rem 0.5rem;
+		border-left: 3px solid #b91c1c;
+		background: #fef2f2;
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+	.because {
+		display: block;
+		font-size: 0.85em;
+		color: #64748b;
+		font-style: italic;
+	}
+	.hyg-warnings {
+		border: 2px solid #b45309;
+		background: #fffbeb;
+		padding: 0.6rem 0.8rem;
+		border-radius: 0.4rem;
+		margin-bottom: 0.9rem;
+		font-size: 0.92em;
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+	.hyg-warnings ul {
+		margin: 0.3rem 0 0;
+		padding-left: 1.1rem;
+	}
+	.habits {
+		margin: 0.2rem 0 0.5rem;
+		padding-left: 1.1rem;
+		font-size: 0.92em;
+	}
+	.temps {
+		margin-top: 0.8rem;
+		font-size: 0.85em;
+	}
+	.temps td {
+		height: 1.6rem;
 	}
 	.check {
 		font-size: 1.1em;

@@ -19,20 +19,38 @@ function sample(): EcampPeriodData {
 		],
 		activities: [
 			{ iri: '/api/activities/a1', title: 'Besammlung', categoryIri: '/api/categories/lp' },
-			{ iri: '/api/activities/a2', title: 'Zmorge kontakt@example.ch', categoryIri: '/api/categories/es' },
+			{
+				iri: '/api/activities/a2',
+				title: 'Zmorge kontakt@example.ch',
+				categoryIri: '/api/categories/es'
+			},
 			{ iri: '/api/activities/a3', title: 'Leiterhöck', categoryIri: '/api/categories/hoe' }
 		],
 		scheduleEntries: [
 			// Stored offsets → serialised with a timezone we must NOT convert.
-			{ iri: '/api/schedule_entries/s1', start: '2024-07-06T08:30:00+00:00', end: '2024-07-06T09:00:00+00:00', activityIri: '/api/activities/a1' },
-			{ iri: '/api/schedule_entries/s2', start: '2024-07-07T07:30:00+00:00', end: '2024-07-07T08:15:00+00:00', activityIri: '/api/activities/a2' },
+			{
+				iri: '/api/schedule_entries/s1',
+				start: '2024-07-06T08:30:00+00:00',
+				end: '2024-07-06T09:00:00+00:00',
+				activityIri: '/api/activities/a1'
+			},
+			{
+				iri: '/api/schedule_entries/s2',
+				start: '2024-07-07T07:30:00+00:00',
+				end: '2024-07-07T08:15:00+00:00',
+				activityIri: '/api/activities/a2'
+			},
 			// Embedded activity instead of an IRI, and a cross-midnight end.
 			{
 				iri: '/api/schedule_entries/s3',
 				start: '2024-07-07T22:00:00+00:00',
 				end: '2024-07-08T00:30:00+00:00',
 				activityIri: null,
-				activity: { iri: '/api/activities/a3', title: 'Leiterhöck', categoryIri: '/api/categories/hoe' }
+				activity: {
+					iri: '/api/activities/a3',
+					title: 'Leiterhöck',
+					categoryIri: '/api/categories/hoe'
+				}
 			}
 		]
 	};

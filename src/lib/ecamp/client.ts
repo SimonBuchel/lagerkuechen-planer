@@ -169,7 +169,10 @@ export function decodeSession(raw: string | undefined): EcampJwt | null {
 	if (!raw) return null;
 	try {
 		const j = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as Json;
-		const hpName = str(j.hpName), hp = str(j.hp), sName = str(j.sName), s = str(j.s);
+		const hpName = str(j.hpName),
+			hp = str(j.hp),
+			sName = str(j.sName),
+			s = str(j.s);
 		return hpName && hp && sName && s ? { hpName, hp, sName, s } : null;
 	} catch {
 		return null;
@@ -215,7 +218,13 @@ export function normalizeScheduleEntry(item: Json): EcampScheduleEntry | null {
 	if (!iri || !start || !end) return null;
 	const emb = halEmbedded(item, 'activity');
 	const activity = emb ? (normalizeActivity(emb) ?? undefined) : undefined;
-	return { iri, start, end, activityIri: halLink(item, 'activity') ?? activity?.iri ?? null, activity };
+	return {
+		iri,
+		start,
+		end,
+		activityIri: halLink(item, 'activity') ?? activity?.iri ?? null,
+		activity
+	};
 }
 
 export function normalizePeriod(item: Json): EcampPeriod | null {

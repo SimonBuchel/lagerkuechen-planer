@@ -19,15 +19,11 @@
 	const DIET = ['neutral', 'meat', 'fish', 'animalProduct', 'meatAlternative'] as const;
 	const PERISH = ['lagerfaehig', 'frisch_3_tage', 'frisch_1_tag'] as const;
 
-	let custom = $state<Recipe[]>([]);
+	let custom = $derived(loadCustomRecipes());
 	let editing = $state<Recipe | null>(null);
 	let stepsText = $state('');
 	let errors = $state<string[]>([]);
 	let importMsg = $state('');
-
-	$effect(() => {
-		custom = loadCustomRecipes();
-	});
 
 	// Make a recipe fully editable: resolve built-in base quantities to explicit
 	// per-person amounts so the amount field is visible and editable.
@@ -53,12 +49,14 @@
 		errors = [];
 	}
 	function editRecipe(r: Recipe) {
-		editing = structuredClone($state.snapshot(r)) as Recipe;
+		// Flatten first: a recipe that refers to a built-in base quantity would
+		// otherwise open with an empty amount field and lose the quantity on save.
+		editing = flatten(r);
 		stepsText = editing.steps.join('\n');
 		errors = [];
 	}
 	function duplicate(r: Recipe) {
-		const copy = structuredClone(r) as Recipe;
+		const copy = flatten(r);
 		copy.id = `${r.id}-kopie`;
 		copy.name = `${r.name} (Kopie)`;
 		editing = copy;
@@ -137,9 +135,9 @@
 		if (!file) return;
 		const text = await file.text();
 		const { recipes, errors: errs } = importRecipes(text);
-		const byId = new Map(custom.map((r) => [r.id, r]));
-		for (const r of recipes) byId.set(r.id, r);
-		custom = [...byId.values()];
+		// Imported recipes replace an existing one with the same id.
+		const importedIds = new Set(recipes.map((r) => r.id));
+		custom = [...custom.filter((r) => !importedIds.has(r.id)), ...recipes];
 		saveCustomRecipes(custom);
 		importMsg = `${recipes.length} importiert${errs.length ? `, ${errs.length} fehlerhaft` : ''}.`;
 	}

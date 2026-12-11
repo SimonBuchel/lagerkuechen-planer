@@ -1,3 +1,7 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+</script>
+
 <svelte:head><title>Datenschutz – Lagerküchen-Planer</title></svelte:head>
 
 <div class="mx-auto prose max-w-2xl px-4 py-10 prose-headings:font-bold">
@@ -39,12 +43,14 @@
 	<h2 id="export">Auskunft &amp; Datenexport</h2>
 	<p>
 		Du kannst jederzeit eine Kopie deiner Daten anfordern. Schreibe an «[Kontakt-E-Mail]» oder nutze
-		die Exportfunktion im <a href="/konto">Konto</a>.
+		die Exportfunktion im <a href={resolve('/konto')}>Konto</a>.
 	</p>
 
 	<h2 id="loeschen">Löschung</h2>
 	<p>
-		Du kannst dein Konto und deine Daten jederzeit löschen lassen – im <a href="/konto">Konto</a>
+		Du kannst dein Konto und deine Daten jederzeit löschen lassen – im <a href={resolve('/konto')}
+			>Konto</a
+		>
 		oder per E-Mail an «[Kontakt-E-Mail]».
 	</p>
 

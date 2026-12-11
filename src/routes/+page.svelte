@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { tr } from '$lib/i18n/locale.svelte';
 
 	const steps = [
@@ -8,10 +9,26 @@
 	] as const;
 
 	const features = [
-		{ icon: '🧠', title: 'Programm-schlau', text: 'Wander-, Bau- und Besuchstage steuern die Menüwahl automatisch.' },
-		{ icon: '🥗', title: 'Vegi immer dabei', text: 'Für jede:n Vegetarier:in und Veganer:in wird die Portion mitgerechnet.' },
-		{ icon: '⚠️', title: 'Allergien sicher', text: 'Nur Pseudonyme, kontrollierte Allergenliste, Anaphylaxie-Warnung.' },
-		{ icon: '📊', title: 'Budget im Blick', text: 'Kosten pro Person und Tag – live gegen dein Ziel gerechnet.' }
+		{
+			icon: '🧠',
+			title: 'Programm-schlau',
+			text: 'Wander-, Bau- und Besuchstage steuern die Menüwahl automatisch.'
+		},
+		{
+			icon: '🥗',
+			title: 'Vegi immer dabei',
+			text: 'Für jede:n Vegetarier:in und Veganer:in wird die Portion mitgerechnet.'
+		},
+		{
+			icon: '⚠️',
+			title: 'Allergien sicher',
+			text: 'Nur Pseudonyme, kontrollierte Allergenliste, Anaphylaxie-Warnung.'
+		},
+		{
+			icon: '📊',
+			title: 'Budget im Blick',
+			text: 'Kosten pro Person und Tag – live gegen dein Ziel gerechnet.'
+		}
 	] as const;
 </script>
 
@@ -37,13 +54,13 @@
 		<p class="mx-auto mt-4 max-w-2xl text-lg text-gray-600">{tr('landing.subtitle')}</p>
 		<div class="mt-8 flex flex-wrap justify-center gap-3">
 			<a
-				href="/import"
+				href={resolve('/import')}
 				class="inline-flex items-center rounded-lg bg-sky-600 px-6 py-3 text-base font-semibold text-white shadow-sm transition hover:bg-sky-700"
 			>
 				{tr('landing.cta')}
 			</a>
 			<a
-				href="/lager"
+				href={resolve('/lager')}
 				class="inline-flex items-center rounded-lg bg-white px-6 py-3 text-base font-semibold text-gray-700 ring-1 ring-gray-200 transition hover:bg-gray-50"
 			>
 				Ohne Import starten
@@ -58,8 +75,8 @@
 		{#each steps as s (s.n)}
 			<div class="rounded-xl border border-gray-200 bg-white p-6">
 				<div class="flex items-center gap-3">
-					<span
-						class="flex h-9 w-9 items-center justify-center rounded-full bg-sky-100 text-lg">{s.icon}</span
+					<span class="flex h-9 w-9 items-center justify-center rounded-full bg-sky-100 text-lg"
+						>{s.icon}</span
 					>
 					<span class="text-xs font-bold text-sky-600">Schritt {s.n}</span>
 				</div>
@@ -87,7 +104,7 @@
 
 	<div class="mt-14 flex justify-center">
 		<a
-			href="/import"
+			href={resolve('/import')}
 			class="inline-flex items-center rounded-lg bg-gray-900 px-6 py-3 text-base font-semibold text-white transition hover:bg-gray-800"
 		>
 			Jetzt Lager planen →

@@ -40,6 +40,20 @@ export const STORE_LABELS: Record<StoreCategory, string> = {
 	nonfood: 'Non-Food'
 };
 
+import type { MealSlot } from '../rules/types';
+
+/** One meal that consumes part of an item's amount. */
+export interface ItemUsage {
+	/** 0-based day index in the menu plan. */
+	dayIndex: number;
+	/** ISO date of that day, when the programme supplied one. */
+	date: string | null;
+	slot: MealSlot;
+	recipeName: string;
+	/** Amount this single meal needs, in the item's unit. */
+	amount: number;
+}
+
 /** A package size an ingredient is bought in. */
 export interface PackageSize {
 	label: string;
@@ -62,6 +76,11 @@ export interface ShoppingItem {
 	purchased: number;
 	/** Overage as a fraction of the needed amount (visible rounding). */
 	overage: number;
+	/**
+	 * Which meals consume this item, so the list can also be grouped by the day
+	 * the food is actually used (not only by the day it is bought).
+	 */
+	usages: ItemUsage[];
 }
 
 /** One shopping run (a shopping day), with its items grouped by store category. */

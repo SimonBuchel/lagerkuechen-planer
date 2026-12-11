@@ -1,12 +1,44 @@
 <script lang="ts">
-	import { session } from '$lib/stores/session.svelte';
+	import { resolve } from '$app/paths';
+	import { ensurePlan, session } from '$lib/stores/session.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { isStringArray, readJson, removeKey, writeJson } from '$lib/storage/local';
 	import { buildShoppingList } from '$lib/shopping/aggregate';
+	import { byStoreCategory, byUsageDay, itemCount, itemKey } from '$lib/shopping/views';
 	import { STORE_LABELS } from '$lib/shopping/types';
+	import { SLOT_LABELS } from '$lib/menu/plan';
 	import { computeBudget } from '$lib/budget/budget';
+
+	type View = 'einkaufstag' | 'lebensmittel' | 'gebrauchstag';
+	const VIEWS: { key: View; label: string; hint: string }[] = [
+		{
+			key: 'einkaufstag',
+			label: '🛒 Nach Einkaufstag',
+			hint: 'Ein Block pro Einkauf – Grosseinkauf vorher, Frischeinkäufe während des Lagers.'
+		},
+		{
+			key: 'lebensmittel',
+			label: '🥕 Nach Lebensmittel',
+			hint: 'Alles in Laden-Reihenfolge: Früchte & Gemüse, Brot, Kühlung, Fleisch, Trocken …'
+		},
+		{
+			key: 'gebrauchstag',
+			label: '📅 Nach Gebrauchstag',
+			hint: 'Was an welchem Datum gebraucht wird – zum Bereitstellen in der Küche.'
+		}
+	];
+
+	let view = $state<View>('einkaufstag');
 
 	const plan = $derived(session.plan);
 	const program = $derived(session.program);
 	const ctx = session.context;
+
+	// A plan is normally created at import time; this repairs a missing or stale
+	// one so the page works no matter which route the user took to get here.
+	$effect(() => {
+		ensurePlan();
+	});
 
 	const shopping = $derived.by(() => {
 		if (!plan) return null;
@@ -23,14 +55,9 @@
 		);
 	});
 
-	const totalItems = $derived(
-		shopping
-			? shopping.runs.reduce(
-					(n, r) => n + r.byCategory.reduce((m, c) => m + c.items.length, 0),
-					0
-				)
-			: 0
-	);
+	const totalItems = $derived(shopping ? itemCount(shopping) : 0);
+	const categoryView = $derived(shopping ? byStoreCategory(shopping) : []);
+	const dayView = $derived(shopping ? byUsageDay(shopping, SLOT_LABELS) : []);
 
 	const budget = $derived.by(() => {
 		if (!plan) return null;
@@ -42,27 +69,28 @@
 		});
 	});
 
-	// Offline check state, persisted in localStorage.
+	// Offline check state, persisted in localStorage. The key is the same in
+	// every view, so ticking an item in one view ticks it everywhere.
 	const STORAGE_KEY = 'einkauf-checked';
-	let checked = $state<Set<string>>(new Set());
+	const checked = new SvelteSet<string>();
+
 	$effect(() => {
-		try {
-			const raw = localStorage.getItem(STORAGE_KEY);
-			if (raw) checked = new Set(JSON.parse(raw));
-		} catch {
-			/* ignore */
-		}
+		for (const key of readJson(STORAGE_KEY, isStringArray) ?? []) checked.add(key);
 	});
+
+	function persistChecks() {
+		writeJson(STORAGE_KEY, [...checked]);
+	}
+
 	function toggle(key: string) {
-		const next = new Set(checked);
-		if (next.has(key)) next.delete(key);
-		else next.add(key);
-		checked = next;
-		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]));
-		} catch {
-			/* ignore */
-		}
+		if (checked.has(key)) checked.delete(key);
+		else checked.add(key);
+		persistChecks();
+	}
+
+	function clearChecks() {
+		checked.clear();
+		removeKey(STORAGE_KEY);
 	}
 
 	const checkedCount = $derived.by(() => {
@@ -70,27 +98,57 @@
 		let n = 0;
 		for (const run of shopping.runs)
 			for (const cat of run.byCategory)
-				for (const item of cat.items) if (checked.has(`${run.id}|${item.name}`)) n++;
+				for (const item of cat.items) if (checked.has(itemKey(run.id, item.name, item.unit))) n++;
 		return n;
 	});
 
 	function fmt(amount: number, unit: 'g' | 'ml' | 'stk'): string {
-		if (unit === 'stk') return `${amount} Stk`;
-		if (unit === 'g') return amount >= 1000 ? `${(amount / 1000).toFixed(2)} kg` : `${amount} g`;
-		return amount >= 1000 ? `${(amount / 1000).toFixed(2)} l` : `${amount} ml`;
+		if (unit === 'stk') return `${Math.round(amount)} Stk`;
+		if (unit === 'g')
+			return amount >= 1000 ? `${(amount / 1000).toFixed(2)} kg` : `${Math.round(amount)} g`;
+		return amount >= 1000 ? `${(amount / 1000).toFixed(2)} l` : `${Math.round(amount)} ml`;
 	}
 
+	function dateLabel(iso: string | null): string {
+		if (!iso) return '';
+		const d = new Date(iso);
+		if (Number.isNaN(d.getTime())) return iso;
+		const wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()];
+		return `${wd} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+	}
+
+	/** The active view as plain text, for WhatsApp. */
 	function asText(): string {
 		if (!shopping) return '';
-		const lines: string[] = ['*Einkaufsliste – Lagerküchen-Planer*', ''];
+		const lines: string[] = [];
+		if (view === 'gebrauchstag') {
+			lines.push('*Was wird wann gebraucht*', '');
+			for (const day of dayView) {
+				lines.push(`*Tag ${day.dayIndex + 1}${day.date ? ` · ${dateLabel(day.date)}` : ''}*`);
+				for (const need of day.needs) {
+					lines.push(`• ${need.name}: ${fmt(need.amount, need.unit)}`);
+				}
+				lines.push('');
+			}
+			return lines.join('\n');
+		}
+		lines.push('*Einkaufsliste – Lagerküchen-Planer*', '');
+		if (view === 'lebensmittel') {
+			for (const group of categoryView) {
+				lines.push(`*${group.label}*`);
+				for (const item of group.items) {
+					lines.push(`• ${item.packs} × ${item.packLabel} ${item.name}`);
+				}
+				lines.push('');
+			}
+			return lines.join('\n');
+		}
 		for (const run of shopping.runs) {
 			lines.push(`*${run.label}*`);
 			for (const cat of run.byCategory) {
 				lines.push(`_${STORE_LABELS[cat.category]}_`);
 				for (const item of cat.items) {
-					lines.push(
-						`• ${item.name}: ${item.packs} × ${item.packLabel} (Bedarf ${fmt(item.needed, item.unit)})`
-					);
+					lines.push(`• ${item.packs} × ${item.packLabel} ${item.name}`);
 				}
 			}
 			lines.push('');
@@ -99,6 +157,23 @@
 	}
 
 	function asCsv(): string {
+		if (view === 'gebrauchstag') {
+			const rows = [['Tag', 'Datum', 'Kategorie', 'Zutat', 'Menge', 'Mahlzeiten', 'Einkauf']];
+			for (const day of dayView) {
+				for (const need of day.needs) {
+					rows.push([
+						`Tag ${day.dayIndex + 1}`,
+						day.date ?? '',
+						STORE_LABELS[need.category],
+						need.name,
+						fmt(need.amount, need.unit),
+						need.meals.join(' / '),
+						need.runLabel
+					]);
+				}
+			}
+			return toCsv(rows);
+		}
 		const rows = [['Einkauf', 'Kategorie', 'Artikel', 'Anzahl', 'Gebinde', 'Bedarf', 'Gekauft']];
 		for (const run of shopping?.runs ?? []) {
 			for (const cat of run.byCategory) {
@@ -115,6 +190,10 @@
 				}
 			}
 		}
+		return toCsv(rows);
+	}
+
+	function toCsv(rows: string[][]): string {
 		return rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
 	}
 
@@ -138,21 +217,23 @@
 			download(asText(), 'einkaufsliste.txt', 'text/plain');
 		}
 	}
+
+	const activeHint = $derived(VIEWS.find((v) => v.key === view)?.hint ?? '');
 </script>
 
 <svelte:head>
-	<title>Einkauf & Budget – Lagerküchen-Planer</title>
+	<title>Einkauf &amp; Budget – Lagerküchen-Planer</title>
 </svelte:head>
 
 <div class="mx-auto max-w-5xl px-4 py-8">
 	{#if !plan}
-		<h1 class="text-2xl font-bold text-gray-900">Einkauf & Budget</h1>
+		<h1 class="text-2xl font-bold text-gray-900">Einkauf &amp; Budget</h1>
 		<div class="mt-6 rounded-xl border border-gray-200 bg-white p-6 text-gray-700">
 			Kein Menüplan vorhanden.
-			<a class="font-medium text-sky-700 hover:underline" href="/menu">Zum Menüplan →</a>
+			<a class="font-medium text-sky-700 hover:underline" href={resolve('/menu')}>Zum Menüplan →</a>
 		</div>
 	{:else}
-		<!-- Summary bar (matches Lager/Menü) -->
+		<!-- Summary bar -->
 		<div class="flex flex-wrap items-center gap-5 rounded-xl bg-gray-900 p-4 text-white">
 			{#if budget}
 				<div>
@@ -184,8 +265,9 @@
 			</div>
 			<div class="ml-auto flex flex-wrap gap-2">
 				<a
-					href="/menu"
-					class="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20">Menüplan</a
+					href={resolve('/menu')}
+					class="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20"
+					>Menüplan</a
 				>
 				<button
 					class="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20"
@@ -198,10 +280,21 @@
 			</div>
 		</div>
 
-		<p class="mt-3 text-sm text-gray-500">
-			Nach <strong>Einkaufstag</strong> und Ladenkategorie gruppiert, in Gebinden gerundet – zum
-			Abhaken im Laden (offline). Preise sind Schätzwerte.
-		</p>
+		<!-- View switcher -->
+		<div class="mt-5">
+			<div class="flex flex-wrap gap-1 rounded-xl bg-gray-100 p-1">
+				{#each VIEWS as v (v.key)}
+					<button
+						class="flex-1 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition {view ===
+						v.key
+							? 'bg-white text-gray-900 shadow-sm'
+							: 'text-gray-500 hover:text-gray-800'}"
+						onclick={() => (view = v.key)}>{v.label}</button
+					>
+				{/each}
+			</div>
+			<p class="mt-2 text-sm text-gray-500">{activeHint}</p>
+		</div>
 
 		<!-- Options -->
 		<div
@@ -221,59 +314,144 @@
 					bind:value={ctx.budgetPerPersonDay}
 				/>
 			</label>
+			{#if checkedCount > 0}
+				<button class="ml-auto text-xs text-gray-400 hover:text-red-600" onclick={clearChecks}
+					>Häkchen zurücksetzen</button
+				>
+			{/if}
 		</div>
 
-		<!-- Shopping runs -->
 		{#if shopping}
-			<div class="mt-6 space-y-5">
-				{#each shopping.runs as run (run.id)}
-					<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
-						<header
-							class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
-						>
-							<h2 class="font-semibold text-gray-900">🛒 {run.label}</h2>
-							<span class="text-xs text-gray-400">
-								{run.byCategory.reduce((n, c) => n + c.items.length, 0)} Positionen{#if run.fridgeLiters > 0}
-									· Frischvolumen ~{run.fridgeLiters.toFixed(0)} l{/if}
-							</span>
-						</header>
-						{#if run.fridgeWarning}
-							<div class="border-b border-gray-50 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-								⚠️ {run.fridgeWarning}
-							</div>
-						{/if}
-						{#each run.byCategory as cat (cat.category)}
-							<div class="border-b border-gray-50 px-4 py-3 last:border-b-0">
-								<div class="text-xs font-semibold text-gray-500 uppercase">
-									{STORE_LABELS[cat.category]}
+			<!-- ========== View 1: by shopping run ========== -->
+			{#if view === 'einkaufstag'}
+				<div class="mt-6 space-y-5">
+					{#each shopping.runs as run (run.id)}
+						<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+							<header
+								class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
+							>
+								<h2 class="font-semibold text-gray-900">🛒 {run.label}</h2>
+								<span class="text-xs text-gray-400">
+									{run.byCategory.reduce((n, c) => n + c.items.length, 0)} Positionen{#if run.fridgeLiters > 0}
+										· Frischvolumen ~{run.fridgeLiters.toFixed(0)} l{/if}
+								</span>
+							</header>
+							{#if run.fridgeWarning}
+								<div class="border-b border-gray-50 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+									⚠️ {run.fridgeWarning}
 								</div>
-								<ul class="mt-1.5 space-y-1">
-									{#each cat.items as item (item.name)}
-										{@const key = `${run.id}|${item.name}`}
-										<li class="flex items-center gap-2 rounded-lg px-1 py-0.5 text-sm hover:bg-gray-50">
-											<input
-												type="checkbox"
-												class="rounded"
-												checked={checked.has(key)}
-												onchange={() => toggle(key)}
-											/>
-											<span class={checked.has(key) ? 'text-gray-400 line-through' : 'text-gray-800'}>
-												<strong>{item.packs} × {item.packLabel}</strong>
-												{item.name}
-											</span>
-											<span class="ml-auto text-xs text-gray-400">Bedarf {fmt(item.needed, item.unit)}</span>
-										</li>
-									{/each}
-								</ul>
-							</div>
-						{/each}
-					</section>
-				{/each}
-			</div>
+							{/if}
+							{#each run.byCategory as cat (cat.category)}
+								<div class="border-b border-gray-50 px-4 py-3 last:border-b-0">
+									<div class="text-xs font-semibold text-gray-500 uppercase">
+										{STORE_LABELS[cat.category]}
+									</div>
+									<ul class="mt-1.5 space-y-1">
+										{#each cat.items as item (item.name + '|' + item.unit)}
+											{@const key = itemKey(run.id, item.name, item.unit)}
+											<li
+												class="flex items-center gap-2 rounded-lg px-1 py-0.5 text-sm hover:bg-gray-50"
+											>
+												<input
+													type="checkbox"
+													class="rounded"
+													checked={checked.has(key)}
+													onchange={() => toggle(key)}
+												/>
+												<span
+													class={checked.has(key) ? 'text-gray-400 line-through' : 'text-gray-800'}
+												>
+													<strong>{item.packs} × {item.packLabel}</strong>
+													{item.name}
+												</span>
+												<span class="ml-auto text-xs text-gray-400"
+													>Bedarf {fmt(item.needed, item.unit)}</span
+												>
+											</li>
+										{/each}
+									</ul>
+								</div>
+							{/each}
+						</section>
+					{/each}
+				</div>
+
+				<!-- ========== View 2: by food category ========== -->
+			{:else if view === 'lebensmittel'}
+				<div class="mt-6 space-y-5">
+					{#each categoryView as group (group.category)}
+						<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+							<header
+								class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
+							>
+								<h2 class="font-semibold text-gray-900">{group.label}</h2>
+								<span class="text-xs text-gray-400">{group.items.length} Positionen</span>
+							</header>
+							<ul class="divide-y divide-gray-50">
+								{#each group.items as item (item.key)}
+									<li class="flex items-center gap-2 px-4 py-1.5 text-sm hover:bg-gray-50">
+										<input
+											type="checkbox"
+											class="rounded"
+											checked={checked.has(item.key)}
+											onchange={() => toggle(item.key)}
+										/>
+										<span
+											class={checked.has(item.key) ? 'text-gray-400 line-through' : 'text-gray-800'}
+										>
+											<strong>{item.packs} × {item.packLabel}</strong>
+											{item.name}
+										</span>
+										<span class="ml-auto flex items-center gap-3 text-xs text-gray-400">
+											<span class="hidden sm:inline">{item.runLabel}</span>
+											<span>Bedarf {fmt(item.needed, item.unit)}</span>
+										</span>
+									</li>
+								{/each}
+							</ul>
+						</section>
+					{/each}
+				</div>
+
+				<!-- ========== View 3: by usage day ========== -->
+			{:else}
+				<p class="mt-4 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">
+					Hier stehen die Mengen, die an diesem Tag <strong>verbraucht</strong> werden – nicht die Gebinde,
+					die du kaufst. Ein 5-kg-Sack Reis wird einmal gekauft und über mehrere Tage aufgebraucht. Zum
+					Einkaufen die ersten beiden Ansichten nutzen.
+				</p>
+				<div class="mt-4 space-y-5">
+					{#each dayView as day (day.dayIndex)}
+						<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+							<header
+								class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
+							>
+								<h2 class="font-semibold text-gray-900">
+									Tag {day.dayIndex + 1}
+									{#if day.date}<span class="font-normal text-gray-500"
+											>· {dateLabel(day.date)}</span
+										>{/if}
+								</h2>
+								<span class="text-xs text-gray-400">{day.needs.length} Zutaten</span>
+							</header>
+							<ul class="divide-y divide-gray-50">
+								{#each day.needs as need (need.name + need.unit)}
+									<li class="flex flex-wrap items-baseline gap-x-2 px-4 py-1.5 text-sm">
+										<span class="font-medium text-gray-800">{fmt(need.amount, need.unit)}</span>
+										<span class="text-gray-800">{need.name}</span>
+										<span class="text-xs text-gray-400">({STORE_LABELS[need.category]})</span>
+										<span class="ml-auto text-xs text-gray-400">{need.meals.join(' · ')}</span>
+									</li>
+								{/each}
+							</ul>
+						</section>
+					{/each}
+				</div>
+			{/if}
 
 			<div class="mt-6 flex justify-end">
 				<a
-					href="/dossier"
+					href={resolve('/dossier')}
 					class="inline-flex items-center rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-700"
 					>Küchendossier drucken →</a
 				>

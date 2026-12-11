@@ -9,11 +9,27 @@
 
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { parseEcampPdf, type AnalyzeOptions } from '$lib/parser';
+import { clientKey, RateLimiter } from '$lib/server/ratelimit';
+import { looksLikePdf } from '$lib/server/security';
 
 /** Upper bound on accepted upload size (guards the parser against huge inputs). */
 const MAX_BYTES = 15 * 1024 * 1024; // 15 MB
 
-export const POST: RequestHandler = async ({ request }) => {
+/**
+ * Parsing a PDF costs real CPU time, so one client gets a modest budget.
+ * Importing a handful of camps in a row stays comfortably inside it.
+ */
+const limiter = new RateLimiter({ limit: 20, windowMs: 60_000 });
+
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
+	const quota = limiter.check(clientKey(request, getClientAddress));
+	if (!quota.allowed) {
+		return json(
+			{ error: 'Zu viele Importe in kurzer Zeit. Bitte kurz warten.' },
+			{ status: 429, headers: { 'retry-after': String(quota.retryAfterSeconds) } }
+		);
+	}
+
 	let form: FormData;
 	try {
 		form = await request.formData();
@@ -47,6 +63,12 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	try {
 		const bytes = new Uint8Array(await file.arrayBuffer());
+		if (!looksLikePdf(bytes)) {
+			return json(
+				{ error: 'Das ist keine PDF-Datei. Bitte den eCamp-Export als PDF hochladen.' },
+				{ status: 415 }
+			);
+		}
 		const program = await parseEcampPdf(bytes, opts);
 		return json({ program });
 	} catch (err) {
