@@ -446,33 +446,42 @@
 		align-items: center;
 		margin-bottom: 1rem;
 		font-size: 0.85rem;
-		color: #555;
+		color: rgba(255, 255, 255, 0.75);
 	}
 	.controls button {
-		background: #0284c7;
+		background: #1867c0;
 		color: #fff;
 		border: none;
-		border-radius: 0.5rem;
+		border-radius: 4px;
 		padding: 0.5rem 1rem;
 		font-weight: 600;
+		letter-spacing: 0.25px;
 		cursor: pointer;
+		box-shadow:
+			0 3px 1px -2px rgba(0, 0, 0, 0.2),
+			0 2px 2px 0 rgba(0, 0, 0, 0.14),
+			0 1px 5px 0 rgba(0, 0, 0, 0.12);
 	}
 	.controls a {
-		color: #0284c7;
+		color: #fff;
 		text-decoration: none;
 		font-weight: 600;
 	}
 	.empty {
 		padding: 2rem;
 		text-align: center;
-		color: #444;
+		color: rgba(255, 255, 255, 0.85);
 	}
+	/* A sheet of the dossier: a Material card on screen, plain paper in print. */
 	.sheet {
-		border: 1px solid #e2e2e2;
-		border-radius: 0.6rem;
+		border-radius: 4px;
 		padding: 1.4rem 1.5rem;
 		margin-bottom: 1.25rem;
 		background: #fff;
+		box-shadow:
+			0 3px 1px -2px rgba(0, 0, 0, 0.2),
+			0 2px 2px 0 rgba(0, 0, 0, 0.14),
+			0 1px 5px 0 rgba(0, 0, 0, 0.12);
 	}
 	h1 {
 		font-size: 2rem;
@@ -505,7 +514,7 @@
 	}
 	.brand {
 		font-weight: 700;
-		color: #0284c7;
+		color: #1867c0;
 		font-size: 0.95rem;
 	}
 	.lead {
@@ -607,7 +616,7 @@
 	}
 	.slot {
 		display: inline-block;
-		background: #0284c7;
+		background: #1867c0;
 		color: #fff;
 		font-size: 0.72rem;
 		font-weight: 700;
@@ -722,6 +731,8 @@
 		.sheet {
 			border: none;
 			border-radius: 0;
+			/* The on-screen card shadow would print as a grey smudge. */
+			box-shadow: none;
 			padding: 0;
 			margin: 0;
 			page-break-after: always;

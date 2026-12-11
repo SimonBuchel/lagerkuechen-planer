@@ -56,68 +56,108 @@
 		{ href: '/einkauf', key: 'nav.einkauf' },
 		{ href: '/dossier', key: 'nav.dossier' }
 	] as const;
+
+	/**
+	 * eCamp labels every tab with an icon. Emoji rather than an icon font:
+	 * the app ships no icon set, and a font would be another request and
+	 * another thing the content-security policy has to allow.
+	 */
+	const NAV_ICONS: Record<string, string> = {
+		'/import': '📥',
+		'/lager': '🏕️',
+		'/menu': '📅',
+		'/einkauf': '🛒',
+		'/dossier': '📖'
+	};
+
 	const hasProgram = $derived(session.program !== null);
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
 <div class="flex min-h-screen flex-col">
-	<header class="border-b border-gray-200 bg-white">
-		<nav class="mx-auto flex max-w-6xl flex-wrap items-center gap-1 px-4 py-2">
-			<a href={resolve('/')} class="mr-3 font-bold text-gray-900">🍲 Lagerküche</a>
+	<!--
+		The top bar follows eCamp's: a dark blue-grey strip, the product mark on
+		the left, the sections as tabs that fill the bar's full height, and the
+		account on the right. A leader moving between the two tools should not
+		have to re-orient.
+	-->
+	<header class="bg-ec-navbar text-white">
+		<nav class="mx-auto flex h-14 max-w-[1400px] items-stretch px-0">
+			<a
+				href={resolve('/')}
+				class="flex shrink-0 items-center gap-2 px-4 text-[15px] font-semibold hover:bg-white/10"
+			>
+				<span aria-hidden="true">🍲</span>
+				<span class="hidden sm:inline">Lagerküche</span>
+			</a>
+
 			{#each links as l (l.href)}
+				{@const blocked = !hasProgram && l.href !== '/import'}
 				<a
 					href={resolve(l.href)}
-					aria-disabled={!hasProgram && l.href !== '/import'}
-					title={!hasProgram && l.href !== '/import'
-						? 'Zuerst ein Programm importieren'
-						: undefined}
-					class="rounded px-3 py-1.5 text-sm font-medium {page.url.pathname === l.href
-						? 'bg-sky-100 text-sky-800'
-						: 'text-gray-600 hover:bg-gray-100'} {!hasProgram && l.href !== '/import'
-						? 'pointer-events-none opacity-40'
-						: ''}"
+					aria-disabled={blocked}
+					aria-current={page.url.pathname === l.href ? 'page' : undefined}
+					title={blocked ? 'Zuerst ein Programm importieren' : undefined}
+					class="flex shrink-0 items-center gap-1.5 px-3 text-sm whitespace-nowrap transition-colors
+						{page.url.pathname === l.href ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}
+						{blocked ? 'pointer-events-none opacity-35' : ''}"
 				>
-					{tr(l.key)}
+					<span aria-hidden="true" class="text-base">{NAV_ICONS[l.href]}</span>
+					<span class="hidden md:inline">{tr(l.key)}</span>
 				</a>
 			{/each}
+
+			<span class="flex-1"></span>
+
 			<a
 				href={resolve('/rezepte')}
-				class="ml-auto rounded px-3 py-1.5 text-sm font-medium {page.url.pathname === '/rezepte'
-					? 'bg-sky-100 text-sky-800'
-					: 'text-gray-600 hover:bg-gray-100'}">{tr('nav.rezepte')}</a
+				aria-current={page.url.pathname === '/rezepte' ? 'page' : undefined}
+				class="hidden shrink-0 items-center px-3 text-sm sm:flex
+					{page.url.pathname === '/rezepte' ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}"
+				>{tr('nav.rezepte')}</a
 			>
-			{#if data.authConfigured}
-				<a
-					href={resolve('/konto')}
-					class="rounded px-3 py-1.5 text-sm font-medium {page.url.pathname === '/konto'
-						? 'bg-sky-100 text-sky-800'
-						: 'text-gray-600 hover:bg-gray-100'}">{tr('nav.konto')}</a
-				>
-			{/if}
-			<span class="ml-2 flex items-center gap-0.5">
+
+			<span class="flex items-center gap-0.5 px-2">
 				{#each LOCALES as l (l.code)}
 					<button
 						onclick={() => setLocale(l.code)}
-						class="rounded px-1.5 py-0.5 text-xs font-semibold {locale.current === l.code
-							? 'bg-gray-800 text-white'
-							: 'text-gray-400 hover:bg-gray-100'}">{l.label}</button
+						aria-pressed={locale.current === l.code}
+						class="rounded px-1.5 py-0.5 text-xs font-semibold
+							{locale.current === l.code ? 'bg-white/20 text-white' : 'text-white/55 hover:bg-white/10'}"
+						>{l.label}</button
 					>
 				{/each}
 			</span>
+
+			{#if data.authConfigured}
+				<a
+					href={resolve('/konto')}
+					aria-current={page.url.pathname === '/konto' ? 'page' : undefined}
+					class="flex shrink-0 items-center gap-2 px-3 hover:bg-white/10"
+					title={tr('nav.konto')}
+				>
+					<span class="ec-avatar">LK</span>
+					<span class="hidden text-sm lg:inline">{tr('nav.konto')}</span>
+				</a>
+			{/if}
 		</nav>
 	</header>
 
-	<main class="flex-1">{@render children()}</main>
+	<main class="flex-1 py-6">{@render children()}</main>
 
-	<footer class="border-t border-gray-200 bg-white">
+	<footer class="mt-auto">
 		<div
-			class="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3 text-xs text-gray-500"
+			class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-4 px-4 py-4 text-xs text-white/70"
 		>
 			<span>© Lagerküchen-Planer</span>
-			<a href={resolve('/datenschutz')} class="hover:underline">{tr('footer.privacy')}</a>
-			<a href={resolve('/impressum')} class="hover:underline">{tr('footer.imprint')}</a>
-			<a href={resolve('/agb')} class="hover:underline">{tr('footer.terms')}</a>
+			<a href={resolve('/datenschutz')} class="hover:text-white hover:underline"
+				>{tr('footer.privacy')}</a
+			>
+			<a href={resolve('/impressum')} class="hover:text-white hover:underline"
+				>{tr('footer.imprint')}</a
+			>
+			<a href={resolve('/agb')} class="hover:text-white hover:underline">{tr('footer.terms')}</a>
 		</div>
 	</footer>
 </div>

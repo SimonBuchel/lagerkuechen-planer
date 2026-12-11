@@ -30,6 +30,7 @@
 	import { buildRecipeCatalog, type AiAssignment, type AiPlanInput } from '$lib/menu/ai';
 	import { page } from '$app/state';
 	import MealCard from './MealCard.svelte';
+	import { mealTimeFor } from '$lib/menu/times';
 	import type { ActivityLevel } from '$lib/quantities/types';
 	import type { MealSlot, RuleHit } from '$lib/rules/types';
 
@@ -133,7 +134,9 @@
 				const core = (CORE_SLOTS as readonly MealSlot[]).includes(slot);
 				// Allergen *and* habit conflicts, the same measure the planner sorts by.
 				const fit = recipe ? recipeFit(recipe, ctx.allergies) : null;
-				return { slot, rid, recipe, scaled, diet, allergens, equip, effects, core, fit };
+				// When the programme serves it — a cook plans backwards from that.
+				const time = mealTimeFor(program?.days[i], slot);
+				return { slot, rid, recipe, scaled, diet, allergens, equip, effects, core, fit, time };
 			});
 			const notes = (ruleHits[i] ?? []).flatMap((h) =>
 				h.effects.filter((e) => !e.slot).map((e) => ({ reason: e.reason, rule: h.label }))
@@ -242,50 +245,42 @@
 
 <div class="mx-auto max-w-6xl px-4 py-8">
 	{#if !program}
-		<h1 class="text-2xl font-bold text-gray-900">Menüplan</h1>
-		<div class="mt-6 rounded-xl border border-gray-200 bg-white p-6">
+		<h1 class="text-2xl font-semibold tracking-tight text-white">Menüplan</h1>
+		<div class="ec-card mt-6 p-6">
 			<p class="text-gray-700">Noch kein Programm geladen.</p>
-			<a
-				href={resolve('/import')}
-				class="mt-4 inline-flex rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
-				>Zum Import →</a
-			>
+			<a href={resolve('/import')} class="ec-btn ec-btn--primary mt-4 inline-flex">Zum Import →</a>
 		</div>
 	{:else if plan}
 		<!-- Summary bar -->
-		<div class="flex flex-wrap items-center gap-4 rounded-xl bg-gray-900 p-4 text-white">
+		<div class="ec-card flex flex-wrap items-center gap-6 p-4">
 			<div>
-				<div class="text-xl font-bold">{heads}</div>
-				<div class="text-[10px] text-gray-400 uppercase">Personen</div>
+				<div class="text-xl font-semibold">{heads}</div>
+				<div class="text-[10px] tracking-wide text-black/60 uppercase">Personen</div>
 			</div>
 			<div>
-				<div class="text-xl font-bold">{ctx.diet.vegetarisch}</div>
-				<div class="text-[10px] text-gray-400 uppercase">Vegetarisch</div>
+				<div class="text-xl font-semibold">{ctx.diet.vegetarisch}</div>
+				<div class="text-[10px] tracking-wide text-black/60 uppercase">Vegetarisch</div>
 			</div>
 			<div>
-				<div class="text-xl font-bold">{ctx.diet.vegan}</div>
-				<div class="text-[10px] text-gray-400 uppercase">Vegan</div>
+				<div class="text-xl font-semibold">{ctx.diet.vegan}</div>
+				<div class="text-[10px] tracking-wide text-black/60 uppercase">Vegan</div>
 			</div>
 			{#if budget}
 				<div>
 					<div
-						class="text-xl font-bold {budget.plannedPerPersonDay <= budget.targetPerPersonDay
-							? 'text-emerald-400'
-							: 'text-orange-300'}"
+						class="text-xl font-semibold {budget.plannedPerPersonDay <= budget.targetPerPersonDay
+							? 'text-ec-success'
+							: 'text-ec-warning'}"
 					>
 						CHF {budget.plannedPerPersonDay.toFixed(2)}
 					</div>
-					<div class="text-[10px] text-gray-400 uppercase">
+					<div class="text-[10px] tracking-wide text-black/60 uppercase">
 						geplant/Pers./Tag · Ziel {budget.targetPerPersonDay}
 					</div>
 				</div>
 			{/if}
 			<div class="ml-auto flex flex-wrap gap-2">
-				<a
-					href={resolve('/lager')}
-					class="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20"
-					>Lager anpassen</a
-				>
+				<a href={resolve('/lager')} class="ec-btn ec-btn--outlined">Lager anpassen</a>
 				{#if aiConfigured}
 					<button
 						class="rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-semibold text-gray-900 hover:bg-amber-300 disabled:opacity-50"
@@ -295,17 +290,11 @@
 						>{aiLoading ? 'KI plant …' : '✨ Smart-Plan (KI)'}</button
 					>
 				{/if}
-				<button
-					class="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20"
-					onclick={regenerate}>Neu vorschlagen</button
-				>
-				<button
-					class="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20"
-					onclick={clearAll}>Leeren</button
-				>
+				<button class="ec-btn ec-btn--outlined" onclick={regenerate}>Neu vorschlagen</button>
+				<button class="ec-btn ec-btn--outlined" onclick={clearAll}>Leeren</button>
 				<a
 					href={resolve('/einkauf')}
-					class="rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-semibold hover:bg-emerald-600"
+					class="rounded-lg bg-ec-success px-3 py-1.5 text-sm font-semibold hover:brightness-95"
 					>Einkauf & Budget →</a
 				>
 			</div>
@@ -350,7 +339,7 @@
 
 		<div class="mt-6 space-y-5">
 			{#each days as day (day.index)}
-				<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+				<section class="ec-card">
 					<header
 						class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
 					>
@@ -361,7 +350,7 @@
 							{#each ruleHits[day.index] ?? [] as h (h.ruleId)}
 								<span
 									class="rounded-full px-2 py-0.5 text-xs font-medium {h.confidence === 'sicher'
-										? 'bg-sky-100 text-sky-800'
+										? 'bg-ec-primary/10 text-ec-primary'
 										: 'bg-gray-100 text-gray-600'}"
 									title={h.triggeredBy}>{h.label}</span
 								>

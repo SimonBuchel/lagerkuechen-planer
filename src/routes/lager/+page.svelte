@@ -115,21 +115,21 @@
 <svelte:head><title>Lager einrichten – Lagerküchen-Planer</title></svelte:head>
 
 <div class="mx-auto max-w-4xl px-4 py-8">
-	<h1 class="text-2xl font-bold text-gray-900">Lager einrichten</h1>
-	<p class="mt-1 text-gray-600">
+	<h1 class="text-2xl font-semibold tracking-tight text-white">Lager einrichten</h1>
+	<p class="mt-1 text-sm text-white/75">
 		Wer kommt, wie wird gegessen, was steht in der Küche? Diese Angaben steuern anschliessend den
 		Menüplan, die Mengen und das Budget.
 	</p>
 
 	<!-- Live-Zusammenfassung -->
-	<div class="mt-4 flex flex-wrap gap-x-6 gap-y-3 rounded-xl bg-gray-900 p-4 text-white">
+	<div class="ec-card mt-4 flex flex-wrap gap-x-8 gap-y-3 p-4">
 		<div>
 			<div class="text-2xl font-bold">{heads}</div>
-			<div class="text-[10px] text-gray-400 uppercase">Personen</div>
+			<div class="text-[10px] tracking-wide text-black/60 uppercase">Personen</div>
 		</div>
 		<div>
 			<div class="text-2xl font-bold">{ctx.diet.vegetarisch + ctx.diet.vegan}</div>
-			<div class="text-[10px] text-gray-400 uppercase">
+			<div class="text-[10px] tracking-wide text-black/60 uppercase">
 				Vegi ({ctx.diet.vegetarisch} / {ctx.diet.vegan} vegan)
 			</div>
 		</div>
@@ -137,7 +137,7 @@
 			<div class="text-2xl font-bold {severeCount > 0 ? 'text-red-400' : ''}">
 				{ctx.allergies.length}
 			</div>
-			<div class="text-[10px] text-gray-400 uppercase">
+			<div class="text-[10px] tracking-wide text-black/60 uppercase">
 				Profile{#if severeCount > 0}<span class="text-red-400">
 						· {severeCount} Anaphylaxie</span
 					>{/if}
@@ -145,12 +145,12 @@
 		</div>
 		<div>
 			<div class="text-2xl font-bold">CHF {ctx.budgetPerPersonDay.toFixed(2)}</div>
-			<div class="text-[10px] text-gray-400 uppercase">pro Person/Tag</div>
+			<div class="text-[10px] tracking-wide text-black/60 uppercase">pro Person/Tag</div>
 		</div>
 		{#if campDays > 0}
 			<div>
 				<div class="text-2xl font-bold">CHF {budgetTotal.toFixed(0)}</div>
-				<div class="text-[10px] text-gray-400 uppercase">
+				<div class="text-[10px] tracking-wide text-black/60 uppercase">
 					Rahmen für {campDays} Tage
 				</div>
 			</div>
@@ -159,7 +159,7 @@
 
 	<div class="mt-6 grid gap-5 lg:grid-cols-2">
 		<!-- Rahmen -->
-		<section class="rounded-xl border border-gray-200 bg-white p-5 lg:col-span-2">
+		<section class="ec-card p-5 lg:col-span-2">
 			<h2 class="font-semibold text-gray-900">🗓️ Rahmen</h2>
 			<p class="mt-0.5 text-xs text-gray-500">
 				Saison und Lagerart bestimmen mit, welche Menüs optimal sind (warm/kalt, Ofen ja/nein).
@@ -185,7 +185,7 @@
 		</section>
 
 		<!-- Personen -->
-		<section class="rounded-xl border border-gray-200 bg-white p-5">
+		<section class="ec-card p-5">
 			<h2 class="font-semibold text-gray-900">👥 Personen</h2>
 			<p class="mt-0.5 text-xs text-gray-500">Rolle, Alter und Anzahl – steuert die Mengen.</p>
 			<div class="mt-3 space-y-2">
@@ -221,7 +221,7 @@
 		</section>
 
 		<!-- Ernährungsformen -->
-		<section class="rounded-xl border border-gray-200 bg-white p-5">
+		<section class="ec-card p-5">
 			<h2 class="font-semibold text-gray-900">🥗 Ernährungsformen</h2>
 			<p class="mt-0.5 text-xs text-gray-500">
 				Anzahl Personen je Form – steuert den Vegi-Anteil im Menü.
@@ -242,7 +242,7 @@
 					</label>
 				{/each}
 			</div>
-			<p class="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">
+			<p class="mt-3 rounded-lg bg-ec-primary/5 px-3 py-2 text-xs text-ec-primary-dark">
 				<strong>Laktose- und glutenfrei gehören nicht hierher.</strong> Das sind
 				Unverträglichkeiten, keine Ernährungsformen – erfasse sie unten bei «Allergien & Ernährung»,
 				dann kennt der Planer auch den Schweregrad.
@@ -253,7 +253,7 @@
 		</section>
 
 		<!-- Küche -->
-		<section class="rounded-xl border border-gray-200 bg-white p-5">
+		<section class="ec-card p-5">
 			<h2 class="font-semibold text-gray-900">🍳 Küchenausstattung</h2>
 			<p class="mt-0.5 text-xs text-gray-500">
 				Begrenzt, was gekocht werden kann – ohne Ofen fallen Ofengerichte automatisch weg.
@@ -301,7 +301,7 @@
 		</section>
 
 		<!-- Budget -->
-		<section class="rounded-xl border border-gray-200 bg-white p-5">
+		<section class="ec-card p-5">
 			<h2 class="font-semibold text-gray-900">💰 Budget</h2>
 			<p class="mt-0.5 text-xs text-gray-500">
 				Richtwert für Lagerküchen: CHF 10–14 pro Person und Tag.
@@ -315,7 +315,7 @@
 							min="5"
 							max="25"
 							step="0.5"
-							class="flex-1 accent-sky-600"
+							class="flex-1 accent-ec-primary"
 							bind:value={ctx.budgetPerPersonDay}
 						/>
 						<input
@@ -355,7 +355,7 @@
 		</section>
 
 		<!-- Allergien & Ernährung -->
-		<section class="rounded-xl border border-gray-200 bg-white p-5 lg:col-span-2">
+		<section class="ec-card p-5 lg:col-span-2">
 			<h2 class="font-semibold text-gray-900">⚠️ Allergien &amp; Ernährung</h2>
 			<p class="mt-0.5 text-xs text-gray-500">
 				Eine Zeile pro Person, <strong>nur Pseudonyme</strong> (z. B. TN-07) – keine Klarnamen. Der Planer
@@ -415,7 +415,7 @@
 					>
 					<button
 						class="ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-white {canAdd
-							? 'bg-sky-600 hover:bg-sky-700'
+							? 'bg-ec-primary hover:bg-ec-primary-dark'
 							: 'cursor-not-allowed bg-gray-300'}"
 						disabled={!canAdd}
 						onclick={addProfile}>hinzufügen</button
@@ -447,7 +447,7 @@
 								type="button"
 								onclick={() => toggleHabit(h.key)}
 								class="rounded-full px-2 py-0.5 text-[11px] {newHabits.has(h.key)
-									? 'bg-sky-600 text-white'
+									? 'bg-ec-primary text-white'
 									: 'bg-gray-100 text-gray-500 hover:bg-gray-200'}">{h.label}</button
 							>
 						{/each}
@@ -460,7 +460,7 @@
 	<div class="mt-6 flex justify-end">
 		<a
 			href={resolve('/menu')}
-			class="inline-flex items-center rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-700"
+			class="inline-flex items-center rounded-lg bg-ec-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-ec-primary-dark"
 			>Weiter zum Menüplan →</a
 		>
 	</div>

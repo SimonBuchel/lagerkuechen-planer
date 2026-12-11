@@ -148,7 +148,7 @@
 	const CATEGORY_STYLE: Record<Category, string> = {
 		ES: 'bg-gray-200 text-gray-800',
 		LA: 'bg-orange-200 text-orange-900',
-		LP: 'bg-sky-200 text-sky-900',
+		LP: 'bg-ec-primary/20 text-ec-primary-dark',
 		LS: 'bg-green-200 text-green-900'
 	};
 
@@ -254,8 +254,8 @@
 </svelte:head>
 
 <div class="mx-auto max-w-5xl px-4 py-8">
-	<h1 class="text-2xl font-bold text-gray-900">Programm importieren</h1>
-	<p class="mt-1 text-gray-600">
+	<h1 class="text-2xl font-semibold tracking-tight text-white">Programm importieren</h1>
+	<p class="mt-1 text-sm text-white/75">
 		{#if ecampEnabled}Lade das Programm direkt aus eCamp (minutengenau) oder lade einen
 			eCamp-PDF-Export hoch.{:else}Lade deinen eCamp-Export (PDF) hoch – beide Layouts werden
 			automatisch erkannt.{/if} Das Ergebnis kannst du unten Zeile für Zeile prüfen und korrigieren, bevor
@@ -265,11 +265,11 @@
 	<!-- Direct eCamp import + upload + alternatives -->
 	<div class="mt-6 grid gap-4 sm:grid-cols-2 {ecampEnabled ? 'lg:grid-cols-3' : ''}">
 		{#if ecampEnabled}
-			<div class="rounded-lg border-2 border-emerald-200 bg-white p-5">
+			<div class="ec-card p-5 ring-2 ring-ec-success/50">
 				<div class="flex items-center justify-between">
 					<span class="font-medium text-gray-800">Direkt aus eCamp laden</span>
 					<span
-						class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800"
+						class="rounded-full bg-ec-success/15 px-2 py-0.5 text-[10px] font-semibold text-ec-success"
 						>EXAKT</span
 					>
 				</div>
@@ -290,7 +290,7 @@
 					-->
 					<a
 						href="{resolve('/api/ecamp/oauth/start')}?returnTo=%2Fimport&lang={locale.current}"
-						class="mt-3 block w-full rounded-lg bg-emerald-600 px-3 py-2 text-center text-sm font-semibold text-white hover:bg-emerald-700"
+						class="mt-3 block w-full rounded-lg bg-ec-success px-3 py-2 text-center text-sm font-semibold text-white hover:brightness-95"
 						>Mit eCamp anmelden</a
 					>
 					<p class="mt-2 text-[11px] text-gray-400">
@@ -324,7 +324,7 @@
 						<button
 							type="submit"
 							disabled={ecampBusy}
-							class="w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+							class="ec-btn ec-btn--success w-full disabled:opacity-50"
 							>{ecampBusy ? 'Anmelden …' : 'Bei eCamp anmelden'}</button
 						>
 					</form>
@@ -346,7 +346,7 @@
 						<button
 							onclick={ecampImport}
 							disabled={ecampBusy || !ecampPeriod}
-							class="w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+							class="ec-btn ec-btn--success w-full disabled:opacity-50"
 							>{ecampBusy ? 'Lade …' : 'Programm importieren'}</button
 						>
 						<button class="text-[11px] text-gray-400 hover:text-gray-600" onclick={ecampLogout}
@@ -361,14 +361,14 @@
 		{/if}
 
 		<label
-			class="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-white p-6 text-center transition hover:border-sky-400 hover:bg-sky-50"
+			class="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-white p-6 text-center transition hover:border-ec-primary/60 hover:bg-ec-primary/5"
 		>
 			<span class="font-medium text-gray-800">eCamp-PDF hochladen</span>
 			<span class="mt-1 text-sm text-gray-500">Picasso-Druck, beliebig viele Tage</span>
 			<input type="file" accept="application/pdf" class="hidden" onchange={onFileChange} />
 		</label>
 
-		<div class="flex flex-col justify-center gap-2 rounded-lg border border-gray-200 bg-white p-6">
+		<div class="ec-card flex flex-col justify-center gap-2 p-6">
 			<span class="text-sm font-medium text-gray-700">Kein eCamp? Ohne Import starten:</span>
 			<div class="flex flex-wrap gap-2">
 				<button
@@ -388,7 +388,7 @@
 	</div>
 
 	{#if loading}
-		<p class="mt-6 text-sky-700">PDF wird gelesen …</p>
+		<p class="mt-6 text-ec-primary">PDF wird gelesen …</p>
 	{/if}
 
 	{#if error}
@@ -415,7 +415,7 @@
 			<div class="ml-auto flex items-center gap-3">
 				{#if program.layout}
 					<span
-						class="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-medium text-sky-800"
+						class="rounded-full bg-ec-primary/10 px-2.5 py-1 text-xs font-medium text-ec-primary"
 						title="Das Layout wurde automatisch erkannt – du musst nichts auswählen."
 					>
 						{program.layout === 'ecamp-api'
@@ -433,7 +433,7 @@
 				{/if}
 				<a
 					href={resolve('/lager')}
-					class="inline-flex items-center rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
+					class="inline-flex items-center rounded-md bg-ec-primary px-4 py-2 text-sm font-semibold text-white hover:bg-ec-primary-dark"
 					>Weiter: Lager einrichten →</a
 				>
 			</div>
@@ -481,7 +481,7 @@
 		<!-- Editable days -->
 		<div class="mt-6 space-y-6">
 			{#each program.days as day, di (di)}
-				<section class="rounded-lg border border-gray-200 bg-white">
+				<section class="ec-card">
 					<header class="flex flex-wrap items-center gap-3 border-b border-gray-100 p-3">
 						<input type="date" class="rounded border-gray-300 text-sm" bind:value={day.date} />
 						<input
@@ -565,7 +565,7 @@
 			>
 			<a
 				href={resolve('/lager')}
-				class="ml-auto inline-flex items-center rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
+				class="ml-auto inline-flex items-center rounded-md bg-ec-primary px-4 py-2 text-sm font-semibold text-white hover:bg-ec-primary-dark"
 				>Weiter: Lager einrichten →</a
 			>
 		</div>

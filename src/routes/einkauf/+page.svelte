@@ -227,54 +227,52 @@
 
 <div class="mx-auto max-w-5xl px-4 py-8">
 	{#if !plan}
-		<h1 class="text-2xl font-bold text-gray-900">Einkauf &amp; Budget</h1>
-		<div class="mt-6 rounded-xl border border-gray-200 bg-white p-6 text-gray-700">
+		<h1 class="text-2xl font-semibold tracking-tight text-white">Einkauf &amp; Budget</h1>
+		<div class="ec-card mt-6 p-6 text-gray-700">
 			Kein Menüplan vorhanden.
-			<a class="font-medium text-sky-700 hover:underline" href={resolve('/menu')}>Zum Menüplan →</a>
+			<a class="font-medium text-ec-primary hover:underline" href={resolve('/menu')}
+				>Zum Menüplan →</a
+			>
 		</div>
 	{:else}
 		<!-- Summary bar -->
-		<div class="flex flex-wrap items-center gap-5 rounded-xl bg-gray-900 p-4 text-white">
+		<div class="ec-card flex flex-wrap items-center gap-6 p-4">
 			{#if budget}
 				<div>
-					<div class="text-xl font-bold">CHF {budget.plannedTotal.toFixed(2)}</div>
-					<div class="text-[10px] text-gray-400 uppercase">Einkauf total geplant</div>
+					<div class="text-xl font-semibold">CHF {budget.plannedTotal.toFixed(2)}</div>
+					<div class="text-[10px] tracking-wide text-black/60 uppercase">Einkauf total geplant</div>
 				</div>
 				<div>
 					<div
 						class="text-xl font-bold {budget.plannedPerPersonDay <= budget.targetPerPersonDay
-							? 'text-emerald-400'
+							? 'text-ec-success'
 							: 'text-orange-300'}"
 					>
 						CHF {budget.plannedPerPersonDay.toFixed(2)}
 					</div>
-					<div class="text-[10px] text-gray-400 uppercase">
+					<div class="text-[10px] tracking-wide text-black/60 uppercase">
 						pro Pers./Tag · Ziel {budget.targetPerPersonDay.toFixed(2)}
 					</div>
 				</div>
 				<div>
-					<div class="text-xl font-bold">{budget.personDays}</div>
-					<div class="text-[10px] text-gray-400 uppercase">Personentage</div>
+					<div class="text-xl font-semibold">{budget.personDays}</div>
+					<div class="text-[10px] tracking-wide text-black/60 uppercase">Personentage</div>
 				</div>
 			{/if}
 			<div>
-				<div class="text-xl font-bold">
+				<div class="text-xl font-semibold">
 					{checkedCount}<span class="text-sm text-gray-400">/{totalItems}</span>
 				</div>
-				<div class="text-[10px] text-gray-400 uppercase">abgehakt</div>
+				<div class="text-[10px] tracking-wide text-black/60 uppercase">abgehakt</div>
 			</div>
 			<div class="ml-auto flex flex-wrap gap-2">
-				<a
-					href={resolve('/menu')}
-					class="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20"
-					>Menüplan</a
-				>
+				<a href={resolve('/menu')} class="ec-btn ec-btn--outlined">Menüplan</a>
 				<button
-					class="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20"
+					class="ec-btn ec-btn--outlined"
 					onclick={() => download(asCsv(), 'einkaufsliste.csv', 'text/csv')}>CSV</button
 				>
 				<button
-					class="rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-semibold hover:bg-emerald-600"
+					class="rounded-lg bg-ec-success px-3 py-1.5 text-sm font-semibold hover:brightness-95"
 					onclick={copyWhatsApp}>{copied ? 'Kopiert ✓' : 'WhatsApp-Text'}</button
 				>
 			</div>
@@ -297,9 +295,7 @@
 		</div>
 
 		<!-- Options -->
-		<div
-			class="mt-4 flex flex-wrap items-center gap-5 rounded-xl border border-gray-200 bg-white p-4 text-sm"
-		>
+		<div class="ec-card mt-4 flex flex-wrap items-center gap-5 p-4 text-sm">
 			<label class="flex items-center gap-2 text-gray-700">
 				<input type="checkbox" class="rounded" bind:checked={ctx.grossverbraucher} />
 				Grossverbraucher-Gebinde
@@ -326,7 +322,7 @@
 			{#if view === 'einkaufstag'}
 				<div class="mt-6 space-y-5">
 					{#each shopping.runs as run (run.id)}
-						<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+						<section class="ec-card">
 							<header
 								class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
 							>
@@ -380,7 +376,7 @@
 			{:else if view === 'lebensmittel'}
 				<div class="mt-6 space-y-5">
 					{#each categoryView as group (group.category)}
-						<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+						<section class="ec-card">
 							<header
 								class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
 							>
@@ -415,14 +411,14 @@
 
 				<!-- ========== View 3: by usage day ========== -->
 			{:else}
-				<p class="mt-4 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">
+				<p class="mt-4 rounded-lg bg-ec-primary/5 px-3 py-2 text-xs text-ec-primary-dark">
 					Hier stehen die Mengen, die an diesem Tag <strong>verbraucht</strong> werden – nicht die Gebinde,
 					die du kaufst. Ein 5-kg-Sack Reis wird einmal gekauft und über mehrere Tage aufgebraucht. Zum
 					Einkaufen die ersten beiden Ansichten nutzen.
 				</p>
 				<div class="mt-4 space-y-5">
 					{#each dayView as day (day.dayIndex)}
-						<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+						<section class="ec-card">
 							<header
 								class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
 							>
@@ -452,7 +448,7 @@
 			<div class="mt-6 flex justify-end">
 				<a
 					href={resolve('/dossier')}
-					class="inline-flex items-center rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-700"
+					class="inline-flex items-center rounded-lg bg-ec-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-ec-primary-dark"
 					>Küchendossier drucken →</a
 				>
 			</div>

@@ -11,6 +11,7 @@ import type { RecipeFit } from '$lib/menu/fit';
 import type { EquipmentWarning } from '$lib/quantities/kessel';
 import type { ScaledRecipe } from '$lib/recipes/scale';
 import type { Recipe } from '$lib/recipes/types';
+import type { MealTime } from '$lib/menu/times';
 import type { MealSlot } from '$lib/rules/types';
 
 /** One meal slot of one day, with everything already computed for display. */
@@ -28,4 +29,6 @@ export interface MealView {
 	effects: { reason: string; rule: string }[];
 	/** Core meals are shown every day; optional ones only when filled. */
 	core: boolean;
+	/** When the programme serves this meal, if it schedules it at all. */
+	time: MealTime | null;
 }

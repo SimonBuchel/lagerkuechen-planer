@@ -44,7 +44,7 @@
 	<div class="mt-8 flex flex-wrap justify-center gap-3">
 		<a
 			href={resolve('/')}
-			class="rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700"
+			class="rounded-lg bg-ec-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-ec-primary-dark"
 			>Zur Startseite</a
 		>
 		<a

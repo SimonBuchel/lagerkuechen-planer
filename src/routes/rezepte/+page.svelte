@@ -151,10 +151,10 @@
 
 <div class="mx-auto max-w-5xl px-4 py-8">
 	<div class="flex flex-wrap items-center justify-between gap-2">
-		<h1 class="text-2xl font-bold text-gray-900">Rezept-Bibliothek</h1>
+		<h1 class="text-2xl font-semibold tracking-tight text-white">Rezept-Bibliothek</h1>
 		<div class="flex gap-2">
 			<button
-				class="rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
+				class="rounded-md bg-ec-primary px-4 py-2 text-sm font-semibold text-white hover:bg-ec-primary-dark"
 				onclick={startNew}>+ Eigenes Rezept</button
 			>
 			<button
@@ -168,11 +168,11 @@
 			</label>
 		</div>
 	</div>
-	{#if importMsg}<p class="mt-2 text-sm text-emerald-700">{importMsg}</p>{/if}
+	{#if importMsg}<p class="mt-2 text-sm text-ec-success">{importMsg}</p>{/if}
 
 	<!-- Editor -->
 	{#if editing}
-		<section class="mt-6 rounded-lg border border-sky-200 bg-sky-50/40 p-4">
+		<section class="bg-ec-primary/5/40 mt-6 rounded-lg border border-ec-primary/25 p-4">
 			<h2 class="font-semibold text-gray-900">Rezept bearbeiten</h2>
 			<div class="mt-3 grid gap-2 sm:grid-cols-2">
 				<label class="text-sm"
@@ -294,7 +294,7 @@
 
 			<div class="mt-4 flex gap-2">
 				<button
-					class="rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
+					class="rounded-md bg-ec-primary px-4 py-2 text-sm font-semibold text-white hover:bg-ec-primary-dark"
 					onclick={save}>Speichern</button
 				>
 				<button
@@ -313,7 +313,7 @@
 				Noch keine eigenen Rezepte. Lege eines an oder dupliziere eine Vorlage.
 			</p>
 		{:else}
-			<ul class="mt-2 divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
+			<ul class="ec-card mt-2 divide-y divide-gray-100">
 				{#each custom as r (r.id)}
 					<li class="flex items-center gap-2 p-3 text-sm">
 						<span class="font-medium text-gray-800">{r.name}</span>
@@ -321,7 +321,7 @@
 							>{SLOT_LABELS[r.slot]} · {r.ingredients.length} Zutaten</span
 						>
 						<span class="ml-auto flex gap-2">
-							<button class="text-sky-700 hover:underline" onclick={() => editRecipe(r)}
+							<button class="text-ec-primary hover:underline" onclick={() => editRecipe(r)}
 								>bearbeiten</button
 							>
 							<button class="text-red-600 hover:underline" onclick={() => removeCustom(r.id)}
@@ -342,14 +342,14 @@
 		</p>
 		<div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 			{#each builtinBySlot as group (group.slot)}
-				<div class="rounded-lg border border-gray-200 bg-white p-3">
+				<div class="ec-card p-3">
 					<div class="text-xs font-semibold text-gray-500 uppercase">{SLOT_LABELS[group.slot]}</div>
 					<ul class="mt-1 space-y-0.5 text-sm">
 						{#each group.recipes as r (r.id)}
 							<li class="flex items-center gap-2">
 								<span class="text-gray-700">{r.name}</span>
 								<button
-									class="ml-auto text-xs text-sky-700 hover:underline"
+									class="ml-auto text-xs text-ec-primary hover:underline"
 									onclick={() => duplicate(r)}>duplizieren</button
 								>
 							</li>

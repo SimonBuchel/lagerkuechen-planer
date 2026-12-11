@@ -1,3 +1,360 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
+
+/*
+ * eCamp v3 visual language.
+ *
+ * The app sits next to eCamp in a leader's workflow — they export a programme
+ * there and plan the kitchen here — so it should not feel like a different
+ * product. The values below are taken from eCamp's own theme rather than
+ * matched by eye:
+ *
+ *   frontend/src/plugins/vuetify.js  → the Material palette
+ *   frontend/src/scss/global.scss    → the #546e7a page background
+ *   frontend/src/scss/variables.scss → Inter, the type scale, buttons that
+ *                                      are not uppercase
+ *
+ * Where eCamp relies on Vuetify components, the equivalent is rebuilt here as
+ * a plain class, so this stays a Tailwind app with no component framework.
+ */
+@theme {
+	--font-sans:
+		'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+	/* Material palette, as eCamp configures it. */
+	--color-ec-primary: #1867c0;
+	--color-ec-primary-dark: #1f5592;
+	--color-ec-success: #4caf50;
+	--color-ec-error: #d32f2f;
+	--color-ec-warning: #fb8c00;
+	--color-ec-info: #2196f3;
+
+	/* Surfaces. */
+	--color-ec-bg: #546e7a;
+	--color-ec-navbar: #37474f;
+	--color-ec-surface: #ffffff;
+	--color-ec-surface-light: #eceff1;
+
+	/* eCamp's programme categories, as the legend colours them. */
+	--color-ec-cat-lp: #a8c8e8;
+	--color-ec-cat-es: #bdbdbd;
+	--color-ec-cat-la: #c5e1a5;
+	--color-ec-cat-ls: #ffcc80;
+}
+
+:root {
+	/* Material's emphasis levels: opacity on black rather than grey values. */
+	--ec-text: rgba(0, 0, 0, 0.87);
+	--ec-text-medium: rgba(0, 0, 0, 0.6);
+	--ec-text-disabled: rgba(0, 0, 0, 0.38);
+	--ec-border: rgba(0, 0, 0, 0.12);
+	--ec-hover: rgba(0, 0, 0, 0.04);
+
+	/* Material elevation 2 and 4. */
+	--ec-elevation-2:
+		0 3px 1px -2px rgba(0, 0, 0, 0.2), 0 2px 2px 0 rgba(0, 0, 0, 0.14),
+		0 1px 5px 0 rgba(0, 0, 0, 0.12);
+	--ec-elevation-4:
+		0 2px 4px -1px rgba(0, 0, 0, 0.2), 0 4px 5px 0 rgba(0, 0, 0, 0.14),
+		0 1px 10px 0 rgba(0, 0, 0, 0.12);
+}
+
+html {
+	background: var(--color-ec-bg);
+}
+
+body {
+	color: var(--ec-text);
+	letter-spacing: -0.011em; /* Inter's optical correction, as eCamp sets it */
+}
+
+/* --------------------------------------------------------------------------
+   Card — eCamp's v-card: a white sheet on the blue-grey page.
+   -------------------------------------------------------------------------- */
+
+.ec-card {
+	background: var(--color-ec-surface);
+	border-radius: 4px;
+	box-shadow: var(--ec-elevation-2);
+	overflow: hidden;
+}
+
+/** The title row of a card. */
+.ec-card__title {
+	padding: 16px;
+	font-size: 1.25rem;
+	font-weight: 600;
+	letter-spacing: -0.0125em;
+	line-height: 1.4286;
+}
+
+/** A titled section further down a card. */
+.ec-card__subtitle {
+	padding: 12px 16px;
+	font-size: 0.875rem;
+	font-weight: 600;
+	letter-spacing: -0.006em;
+	color: var(--ec-text-medium);
+	background: var(--color-ec-surface-light);
+}
+
+.ec-card__body {
+	padding: 16px;
+}
+
+/** Hairline between the parts of a card, full bleed as in eCamp. */
+.ec-divider {
+	border-top: 1px solid var(--ec-border);
+}
+
+/* --------------------------------------------------------------------------
+   List rows — the "Meine Lager" pattern: title left, meta right.
+   -------------------------------------------------------------------------- */
+
+.ec-row {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 12px 16px;
+	border-top: 1px solid var(--ec-border);
+}
+
+.ec-row:first-child {
+	border-top: none;
+}
+
+.ec-row--link:hover {
+	background: var(--ec-hover);
+}
+
+.ec-row__title {
+	font-weight: 600;
+	letter-spacing: -0.006em;
+}
+
+.ec-row__sub {
+	font-size: 0.875rem;
+	color: var(--ec-text-medium);
+}
+
+.ec-row__meta {
+	text-align: right;
+	font-size: 0.875rem;
+	color: var(--ec-text-medium);
+	white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   Buttons — Material, and deliberately not uppercase (eCamp overrides that).
+   -------------------------------------------------------------------------- */
+
+.ec-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	border-radius: 4px;
+	padding: 8px 16px;
+	font-size: 0.875rem;
+	font-weight: 600;
+	letter-spacing: 0.25px;
+	line-height: 1.5;
+	box-shadow: var(--ec-elevation-2);
+	transition: filter 0.1s ease-in-out;
+	cursor: pointer;
+}
+
+.ec-btn:hover:not(:disabled) {
+	filter: brightness(0.93);
+}
+
+.ec-btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+	box-shadow: none;
+}
+
+.ec-btn--success {
+	background: var(--color-ec-success);
+	color: #fff;
+}
+
+.ec-btn--primary {
+	background: var(--color-ec-primary);
+	color: #fff;
+}
+
+.ec-btn--error {
+	background: var(--color-ec-error);
+	color: #fff;
+}
+
+/** Flat button: no sheet, just a tappable label. */
+.ec-btn--text {
+	background: transparent;
+	color: var(--color-ec-primary);
+	box-shadow: none;
+}
+
+.ec-btn--text:hover:not(:disabled) {
+	background: var(--ec-hover);
+	filter: none;
+}
+
+.ec-btn--outlined {
+	background: transparent;
+	color: var(--ec-text);
+	border: 1px solid var(--ec-border);
+	box-shadow: none;
+}
+
+.ec-btn--outlined:hover:not(:disabled) {
+	background: var(--ec-hover);
+	filter: none;
+}
+
+/* --------------------------------------------------------------------------
+   Category chips — the LP / ES / LA / LS markers from the programme.
+   -------------------------------------------------------------------------- */
+
+.ec-cat {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 28px;
+	border-radius: 9999px;
+	padding: 2px 8px;
+	font-size: 0.75rem;
+	font-weight: 600;
+	letter-spacing: 0;
+	color: rgba(0, 0, 0, 0.75);
+}
+
+.ec-cat--LP {
+	background: var(--color-ec-cat-lp);
+}
+.ec-cat--ES {
+	background: var(--color-ec-cat-es);
+}
+.ec-cat--LA {
+	background: var(--color-ec-cat-la);
+}
+.ec-cat--LS {
+	background: var(--color-ec-cat-ls);
+}
+
+/** The round initials badge eCamp uses for people. */
+.ec-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 9999px;
+	background: var(--color-ec-primary);
+	color: #fff;
+	font-size: 0.75rem;
+	font-weight: 600;
+	letter-spacing: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Tables — the material list look of the Material overview.
+   -------------------------------------------------------------------------- */
+
+.ec-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.875rem;
+}
+
+.ec-table thead th {
+	padding: 12px 16px;
+	text-align: left;
+	font-weight: 600;
+	color: var(--ec-text-medium);
+	border-bottom: 1px solid var(--ec-border);
+	white-space: nowrap;
+}
+
+.ec-table tbody td {
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--ec-border);
+	vertical-align: top;
+}
+
+.ec-table tbody tr:hover {
+	background: var(--ec-hover);
+}
+
+.ec-table tbody tr:last-child td {
+	border-bottom: none;
+}
+
+/* --------------------------------------------------------------------------
+   Day grid — the Grobprogramm: day columns, hour rows, coloured blocks.
+   -------------------------------------------------------------------------- */
+
+.ec-grid__dayhead {
+	padding: 10px 8px;
+	text-align: center;
+	font-size: 0.875rem;
+	color: var(--ec-text-medium);
+	border-left: 1px solid var(--ec-border);
+	border-bottom: 1px solid var(--ec-border);
+}
+
+/** A programme block, as in the Grobprogramm view. */
+.ec-block {
+	border-radius: 2px;
+	padding: 4px 6px;
+	font-size: 0.75rem;
+	line-height: 1.3;
+	color: rgba(0, 0, 0, 0.8);
+	overflow: hidden;
+}
+
+/* --------------------------------------------------------------------------
+   Forms — Material's filled field, approximated.
+   -------------------------------------------------------------------------- */
+
+.ec-field {
+	width: 100%;
+	border: 1px solid var(--ec-border);
+	border-radius: 4px;
+	padding: 8px 12px;
+	font-size: 0.875rem;
+	background: #fff;
+}
+
+.ec-field:focus {
+	outline: none;
+	border-color: var(--color-ec-primary);
+	box-shadow: 0 0 0 1px var(--color-ec-primary);
+}
+
+.ec-label {
+	display: block;
+	font-size: 0.75rem;
+	font-weight: 600;
+	color: var(--ec-text-medium);
+	margin-bottom: 4px;
+}
+
+/* --------------------------------------------------------------------------
+   Print — the dossier goes on a kitchen wall: plain paper, no page colour.
+   -------------------------------------------------------------------------- */
+
+@media print {
+	html {
+		background: #fff;
+	}
+
+	.ec-card {
+		box-shadow: none;
+		border: 1px solid var(--ec-border);
+	}
+}
