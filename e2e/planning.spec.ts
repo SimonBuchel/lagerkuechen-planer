@@ -16,12 +16,18 @@ test('Programm importieren ergibt einen Menüplan', async ({ page }) => {
 	await page.getByRole('link', { name: /Menüplan/ }).click();
 	await expect(page).toHaveURL(/\/menu/);
 
-	// Fourteen days in, fourteen day cards out.
-	await expect(page.getByRole('heading', { name: /^Tag \d+/ })).toHaveCount(14);
+	// The calendar is the default view: fourteen day columns. Scoped to the
+	// grid's own headers -- the list is still in the DOM, just hidden, so an
+	// unscoped text match would count every day twice.
+	await expect(page.locator('.ec-grid__dayhead')).toHaveCount(14);
 
-	// The meals carry the serving time taken from the programme's ES blocks,
+	// The blocks carry the serving time taken from the programme's ES blocks,
 	// in the shape eCamp uses.
-	await expect(page.getByText('07:30 – 08:15').first()).toBeVisible();
+	await expect(page.getByText('ES 07:30 – 08:15').first()).toBeVisible();
+
+	// Switching to the list shows the same days as editable cards.
+	await page.getByRole('button', { name: /Liste/ }).click();
+	await expect(page.getByRole('heading', { name: /^Tag \d+/ })).toHaveCount(14);
 
 	// Every core slot of the first day has a dish, not a placeholder.
 	const firstDay = page.locator('section').filter({ hasText: 'Tag 1' }).first();
@@ -30,6 +36,22 @@ test('Programm importieren ergibt einen Menüplan', async ({ page }) => {
 	for (const select of await chosen.all()) {
 		expect(await select.inputValue()).not.toBe('');
 	}
+});
+
+test('Ein Block im Kalender führt zu seinem Tag in der Liste', async ({ page }) => {
+	await seedCamp(page);
+	await page.getByRole('link', { name: /Menüplan/ }).click();
+
+	// Clicking a block is how a plan is edited from the overview: there is one
+	// editor, in the list, rather than a second one inside the block.
+	await page
+		.getByRole('button', { name: /Birchermüesli|Zmorge/ })
+		.first()
+		.click();
+	// Exact, or "Tag 1" also matches "Tag 10" through "Tag 14".
+	await expect(page.getByRole('heading', { name: 'Tag 1', exact: true })).toBeVisible();
+	// And the view really switched: the calendar is gone.
+	await expect(page.locator('.ec-grid__dayhead')).toHaveCount(0);
 });
 
 test('Der Einkauf folgt aus dem Menüplan', async ({ page }) => {

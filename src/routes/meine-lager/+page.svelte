@@ -22,6 +22,17 @@
 
 	const hasPlan = $derived(session.program !== null || session.plan !== null);
 
+	/** Today, in local time: a camp that ended yesterday is already past. */
+	const todayIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
+		.toISOString()
+		.slice(0, 10);
+
+	// eCamp splits the list the same way, and for the same reason: after a few
+	// years the camps that are over outnumber the one being planned.
+	const current = $derived(camps.filter((camp) => camp.endDate >= todayIso));
+	const past = $derived(camps.filter((camp) => camp.endDate < todayIso));
+	let showPast = $state(false);
+
 	function formatDate(iso: string): string {
 		const [y, m, d] = iso.split('-');
 		return `${d}.${m}.${y}`;
@@ -89,7 +100,7 @@
 			message = { kind: 'error', text: result.error };
 			return;
 		}
-		restore(result.value.camp.state);
+		restore(result.value.camp.state, { id: camp.id, name: camp.name });
 		await goto(resolve('/menu'));
 	}
 
@@ -119,9 +130,16 @@
 			<h1 class="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Meine Lager</h1>
 			<p class="mt-1 text-sm text-white/75">Angemeldet als {data.email}</p>
 		</div>
-		{#if hasPlan && data.databaseConfigured}
-			<button class="ec-btn ec-btn--success" onclick={openSave}>+ Aktuelles Lager speichern</button>
-		{/if}
+		<span class="flex flex-wrap gap-2">
+			{#if hasPlan && data.databaseConfigured}
+				<button class="ec-btn ec-btn--outlined" onclick={openSave}>
+					Aktuelles Lager speichern
+				</button>
+			{/if}
+			<a href={resolve('/import')} class="ec-btn ec-btn--success">
+				<span aria-hidden="true">+</span> Lager erstellen
+			</a>
+		</span>
 	</div>
 
 	{#if !data.databaseConfigured}
@@ -171,52 +189,85 @@
 		</div>
 	{/if}
 
-	<div class="ec-card mt-6">
-		{#if camps.length === 0}
-			<div class="p-8 text-center">
-				<p class="text-black/60">Noch kein Lager gespeichert.</p>
-				<a href={resolve('/import')} class="ec-btn ec-btn--primary mt-4 inline-flex"
-					>Programm importieren</a
+	<!--
+		One row, used for both lists. A snippet rather than a component: it
+		closes over the handlers above, and a component would mean passing five
+		callbacks to render what is one list in two sections.
+	-->
+	{#snippet campRow(camp: CampSummary)}
+		<div class="ec-row">
+			<span class="ec-avatar">{initials(camp.name)}</span>
+			<span class="min-w-0 flex-1">
+				<span class="ec-row__title">{camp.name}</span>
+				<span class="ec-row__sub">
+					{formatSpan(camp.startDate, camp.endDate)}{camp.place ? ` · ${camp.place}` : ''}
+					{#if camp.purgedAt}
+						· <span class="text-ec-warning">Personendaten nach 90 Tagen entfernt</span>
+					{/if}
+				</span>
+			</span>
+			<span class="flex flex-wrap gap-1">
+				<button
+					class="ec-btn ec-btn--primary"
+					disabled={busy === camp.id}
+					onclick={() => open(camp)}
 				>
+					Öffnen
+				</button>
+				{#if hasPlan}
+					<button
+						class="ec-btn ec-btn--outlined"
+						disabled={busy === camp.id}
+						onclick={() => overwrite(camp)}
+						title="Den aktuellen Stand in dieses Lager speichern">Überschreiben</button
+					>
+				{/if}
+				<button
+					class="ec-btn ec-btn--text text-ec-error"
+					disabled={busy === camp.id}
+					onclick={() => remove(camp)}>Löschen</button
+				>
+			</span>
+		</div>
+	{/snippet}
+
+	<div class="ec-card mt-6">
+		{#if current.length === 0}
+			<div class="p-8 text-center">
+				<p class="text-black/60">
+					{past.length > 0 ? 'Kein laufendes Lager.' : 'Noch kein Lager gespeichert.'}
+				</p>
+				<a href={resolve('/import')} class="ec-btn ec-btn--success mt-4 inline-flex">
+					<span aria-hidden="true">+</span> Lager erstellen
+				</a>
 			</div>
 		{:else}
-			{#each camps as camp, i (camp.id)}
+			{#each current as camp, i (camp.id)}
 				{#if i > 0}<div class="ec-divider"></div>{/if}
-				<div class="ec-row">
-					<span class="ec-avatar">{initials(camp.name)}</span>
-					<span class="min-w-0 flex-1">
-						<span class="ec-row__title">{camp.name}</span>
-						<span class="ec-row__sub">
-							{formatSpan(camp.startDate, camp.endDate)}{camp.place ? ` · ${camp.place}` : ''}
-							{#if camp.purgedAt}
-								· <span class="text-ec-warning">Personendaten nach 90 Tagen entfernt</span>
-							{/if}
-						</span>
-					</span>
-					<span class="flex flex-wrap gap-1">
-						<button
-							class="ec-btn ec-btn--primary"
-							disabled={busy === camp.id}
-							onclick={() => open(camp)}>Öffnen</button
-						>
-						{#if hasPlan}
-							<button
-								class="ec-btn ec-btn--outlined"
-								disabled={busy === camp.id}
-								onclick={() => overwrite(camp)}
-								title="Den aktuellen Stand in dieses Lager speichern">Überschreiben</button
-							>
-						{/if}
-						<button
-							class="ec-btn ec-btn--text text-ec-error"
-							disabled={busy === camp.id}
-							onclick={() => remove(camp)}>Löschen</button
-						>
-					</span>
-				</div>
+				{@render campRow(camp)}
 			{/each}
 		{/if}
 	</div>
+
+	{#if past.length > 0}
+		<div class="ec-card mt-4">
+			<button
+				class="flex w-full items-center justify-between px-4 py-3 text-left font-semibold hover:bg-black/5"
+				aria-expanded={showPast}
+				onclick={() => (showPast = !showPast)}
+			>
+				<span>Alte Lager <span class="font-normal text-black/60">({past.length})</span></span>
+				<span aria-hidden="true" class="text-black/60">{showPast ? '⌃' : '⌄'}</span>
+			</button>
+			{#if showPast}
+				<div class="ec-divider"></div>
+				{#each past as camp, i (camp.id)}
+					{#if i > 0}<div class="ec-divider"></div>{/if}
+					{@render campRow(camp)}
+				{/each}
+			{/if}
+		</div>
+	{/if}
 
 	<p class="mt-4 text-xs text-white/60">
 		Gespeichert werden Programm, Rahmen und Menüplan. Allergieangaben sind pseudonymisiert und

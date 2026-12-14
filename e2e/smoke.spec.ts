@@ -32,33 +32,53 @@ for (const { path, heading } of PAGES) {
 }
 
 test('kein dunkler Text auf dunklem Grund', async ({ page }) => {
-	for (const { path } of PAGES) {
+	// The page background is painted on <html>, not on a wrapper. An earlier
+	// version of this check walked up only to <body> and so never found the
+	// painted background at all -- it reported zero problems on a page that
+	// visibly had them. A check that cannot fail is worse than none.
+	for (const { path } of [...PAGES, { path: '/menu' }, { path: '/lager' }, { path: '/einkauf' }]) {
 		await page.goto(path);
 		const unreadable = await page.evaluate(() => {
+			const PAGE_BG = 'rgb(84, 110, 122)';
 			const bad: string[] = [];
-			for (const element of document.querySelectorAll('p,span,h1,h2,h3,a,li,label,button')) {
+			const canvas = document.createElement('canvas');
+			canvas.width = 1;
+			canvas.height = 1;
+
+			for (const element of document.querySelectorAll('p,span,h1,h2,h3,h4,a,li,label,button')) {
 				if (element.children.length > 0) continue;
 				const content = element.textContent?.trim();
 				if (!content) continue;
 
-				// The nearest ancestor that actually paints a background.
+				// The nearest ancestor that actually paints a background,
+				// <html> included.
 				let node: Element | null = element;
-				let onPageBackground = false;
-				while (node && node !== document.documentElement) {
-					const background = getComputedStyle(node).backgroundColor;
-					if (background && background !== 'rgba(0, 0, 0, 0)') {
-						onPageBackground = background.includes('84, 110, 122');
+				let background = '';
+				while (node) {
+					const painted = getComputedStyle(node).backgroundColor;
+					if (painted && painted !== 'rgba(0, 0, 0, 0)') {
+						background = painted;
 						break;
 					}
 					node = node.parentElement;
 				}
-				if (!onPageBackground) continue;
+				if (background !== PAGE_BG) continue;
 
-				const parts = getComputedStyle(element).color.match(/[\d.]+/g);
-				if (!parts) continue;
-				const luminance = 0.299 * +parts[0] + 0.587 * +parts[1] + 0.114 * +parts[2];
-				const alpha = parts[3] === undefined ? 1 : +parts[3];
-				if (luminance < 140 || alpha < 0.5) bad.push(content.slice(0, 40));
+				// Modern CSS gives colours as oklch() or oklab(), which cannot be
+				// read as three 0-255 numbers: parsing them as such made white
+				// text at 70% opacity look almost black. The canvas converts to
+				// sRGB bytes, whatever colour space the stylesheet used.
+				const colour = getComputedStyle(element).color;
+				const context = canvas.getContext('2d');
+				if (!context) continue;
+				context.clearRect(0, 0, 1, 1);
+				context.fillStyle = colour;
+				context.fillRect(0, 0, 1, 1);
+				const [red, green, blue, opacity] = context.getImageData(0, 0, 1, 1).data;
+
+				const luminance = 0.299 * red + 0.587 * green + 0.114 * blue;
+				const alpha = opacity / 255;
+				if (luminance < 140 || alpha < 0.5) bad.push(`${content.slice(0, 40)} [${colour}]`);
 			}
 			return bad;
 		});

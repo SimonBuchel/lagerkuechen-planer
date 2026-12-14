@@ -31,6 +31,8 @@
 	import { page } from '$app/state';
 	import MealCard from './MealCard.svelte';
 	import { mealTimeFor } from '$lib/menu/times';
+	import MenuGrid from './MenuGrid.svelte';
+	import { readJson, writeJson } from '$lib/storage/local';
 	import type { ActivityLevel } from '$lib/quantities/types';
 	import type { MealSlot, RuleHit } from '$lib/rules/types';
 
@@ -103,6 +105,33 @@
 	}
 
 	// Everything shown per day/meal, computed once.
+	const VIEW_KEY = 'menu-view';
+
+	/** Calendar first: it is the overview, and the list is the detail. */
+	let view = $state<'kalender' | 'liste'>('kalender');
+	$effect(() => {
+		const stored = readJson<string>(VIEW_KEY, (v): v is string => typeof v === 'string');
+		if (stored === 'liste' || stored === 'kalender') view = stored;
+	});
+
+	function setView(next: 'kalender' | 'liste') {
+		view = next;
+		writeJson(VIEW_KEY, next);
+	}
+
+	/**
+	 * Clicking a block in the calendar opens that day in the list, where the
+	 * dish can be changed. Two views, one editor: a second editor inside the
+	 * block would be a second place for the same bug to live.
+	 */
+	function pickFromGrid(dayIndex: number) {
+		setView('liste');
+		// After the list has rendered, bring the day into view.
+		requestAnimationFrame(() => {
+			document.getElementById(`tag-${dayIndex}`)?.scrollIntoView({ block: 'center' });
+		});
+	}
+
 	const days = $derived.by(() => {
 		if (!program || !plan) return [];
 		return plan.days.map((d, i) => {
@@ -337,9 +366,39 @@
 			</ul>
 		{/if}
 
-		<div class="mt-6 space-y-5">
+		<div class="mt-6 flex gap-1">
+			<button
+				class="ec-btn {view === 'kalender' ? 'ec-btn--primary' : 'ec-btn--outlined'}"
+				aria-pressed={view === 'kalender'}
+				onclick={() => setView('kalender')}>📅 Kalender</button
+			>
+			<button
+				class="ec-btn {view === 'liste' ? 'ec-btn--primary' : 'ec-btn--outlined'}"
+				aria-pressed={view === 'liste'}
+				onclick={() => setView('liste')}>☰ Liste</button
+			>
+		</div>
+
+		{#if view === 'kalender'}
+			<div class="mt-4">
+				<MenuGrid
+					days={days.map((day) => ({
+						index: day.index,
+						label: day.date ? `Tag ${day.index + 1} · ${day.date}` : `Tag ${day.index + 1}`,
+						meals: day.meals
+					}))}
+					onpick={pickFromGrid}
+				/>
+			</div>
+			<p class="mt-2 text-xs text-white/60">
+				Ein Block zeigt, wann gegessen wird. Klick darauf wechselt zur Liste, wo sich das Gericht
+				ändern lässt.
+			</p>
+		{/if}
+
+		<div class="mt-6 space-y-5" class:hidden={view === 'kalender'}>
 			{#each days as day (day.index)}
-				<section class="ec-card">
+				<section class="ec-card" id="tag-{day.index}">
 					<header
 						class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
 					>

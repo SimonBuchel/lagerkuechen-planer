@@ -8,7 +8,13 @@
 	import { defaultCampContext, session } from '$lib/stores/session.svelte';
 	import { sanitizeCampContext } from '$lib/stores/context-schema';
 	import { readUnknownJson, writeJson } from '$lib/storage/local';
-	import { readPlan, readProgram, savePlan, saveProgram } from '$lib/storage/persist';
+	import {
+		readCampIdentity,
+		readPlan,
+		readProgram,
+		savePlan,
+		saveProgram
+	} from '$lib/storage/persist';
 	import { loadCustomRecipes } from '$lib/recipes/storage';
 	import { LOCALES } from '$lib/i18n';
 	import { locale, setLocale, tr } from '$lib/i18n/locale.svelte';
@@ -33,6 +39,11 @@
 		// undo edits the user just made.
 		if (!session.program) session.program = readProgram();
 		if (!session.plan) session.plan = readPlan();
+		if (!session.campName) {
+			const identity = readCampIdentity();
+			session.campId = identity.id;
+			session.campName = identity.name;
+		}
 
 		hydrated = true;
 	});
@@ -70,11 +81,10 @@
 	 * becomes a build error instead of a 404.
 	 */
 	const links = [
-		{ href: '/import', key: 'nav.import' },
-		{ href: '/lager', key: 'nav.lager' },
 		{ href: '/menu', key: 'nav.menu' },
 		{ href: '/einkauf', key: 'nav.einkauf' },
-		{ href: '/dossier', key: 'nav.dossier' }
+		{ href: '/dossier', key: 'nav.dossier' },
+		{ href: '/import', key: 'nav.import' }
 	] as const;
 
 	/**
@@ -90,7 +100,19 @@
 		'/dossier': '📖'
 	};
 
-	const hasProgram = $derived(session.program !== null);
+	/** The routes that are inside a camp, as opposed to around it. */
+	const CAMP_ROUTES = ['/lager', '/menu', '/einkauf', '/dossier', '/import'];
+
+	/**
+	 * Whether to show the camp's section tabs.
+	 *
+	 * Two conditions, not one. A camp has to be open — the tabs have nothing
+	 * to act on otherwise, which is why they used to sit greyed out on every
+	 * page. And the current page has to be part of a camp: a camp left open
+	 * in this browser should not put five camp tabs on the sign-in page or on
+	 * the privacy policy.
+	 */
+	const inCamp = $derived(session.program !== null && CAMP_ROUTES.includes(page.url.pathname));
 
 	/** Initials for the avatar: from the signed-in address, else the app's own. */
 	const avatar = $derived(data.email ? (data.email.slice(0, 2).toUpperCase() ?? 'LK') : 'LK');
@@ -115,21 +137,30 @@
 				<span class="hidden sm:inline">Lagerküche</span>
 			</a>
 
-			{#each links as l (l.href)}
-				{@const blocked = !hasProgram && l.href !== '/import'}
+			{#if inCamp}
+				<!-- The open camp, named, as eCamp names the camp you are in. -->
 				<a
-					href={resolve(l.href)}
-					aria-disabled={blocked}
-					aria-current={page.url.pathname === l.href ? 'page' : undefined}
-					title={blocked ? 'Zuerst ein Programm importieren' : undefined}
-					class="flex shrink-0 items-center gap-1.5 px-3 text-sm whitespace-nowrap transition-colors
-						{page.url.pathname === l.href ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}
-						{blocked ? 'pointer-events-none opacity-35' : ''}"
+					href={resolve('/lager')}
+					aria-current={page.url.pathname === '/lager' ? 'page' : undefined}
+					class="flex max-w-[14rem] shrink-0 items-center gap-1.5 px-3 text-sm whitespace-nowrap
+						{page.url.pathname === '/lager' ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}"
 				>
-					<span aria-hidden="true" class="text-base">{NAV_ICONS[l.href]}</span>
-					<span class="hidden md:inline">{tr(l.key)}</span>
+					<span aria-hidden="true" class="text-base">🏕️</span>
+					<span class="truncate">{session.campName ?? tr('nav.lager')}</span>
 				</a>
-			{/each}
+
+				{#each links as l (l.href)}
+					<a
+						href={resolve(l.href)}
+						aria-current={page.url.pathname === l.href ? 'page' : undefined}
+						class="flex shrink-0 items-center gap-1.5 px-3 text-sm whitespace-nowrap transition-colors
+							{page.url.pathname === l.href ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}"
+					>
+						<span aria-hidden="true" class="text-base">{NAV_ICONS[l.href]}</span>
+						<span class="hidden md:inline">{tr(l.key)}</span>
+					</a>
+				{/each}
+			{/if}
 
 			<span class="flex-1"></span>
 

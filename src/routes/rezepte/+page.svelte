@@ -307,9 +307,9 @@
 
 	<!-- Meine Rezepte -->
 	<section class="mt-8">
-		<h2 class="font-semibold text-gray-900">Meine Rezepte ({custom.length})</h2>
+		<h2 class="font-semibold text-white">Meine Rezepte ({custom.length})</h2>
 		{#if custom.length === 0}
-			<p class="mt-1 text-sm text-gray-500">
+			<p class="mt-1 text-sm text-white/75">
 				Noch keine eigenen Rezepte. Lege eines an oder dupliziere eine Vorlage.
 			</p>
 		{:else}
@@ -336,8 +336,8 @@
 
 	<!-- Vorlagen -->
 	<section class="mt-8">
-		<h2 class="font-semibold text-gray-900">Vorlagen ({RECIPES.length})</h2>
-		<p class="mt-1 text-xs text-gray-500">
+		<h2 class="font-semibold text-white">Vorlagen ({RECIPES.length})</h2>
+		<p class="mt-1 text-xs text-white/75">
 			Duplizieren, um eine eigene, anpassbare Kopie zu erstellen.
 		</p>
 		<div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

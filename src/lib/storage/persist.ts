@@ -96,4 +96,32 @@ export function savePlan(plan: MenuPlan | null): void {
 export function clearStoredCamp(): void {
 	removeKey(PROGRAM_KEY);
 	removeKey(PLAN_KEY);
+	removeKey(IDENTITY_KEY);
+}
+
+/** Which camp is open, so a reload lands back in it rather than nowhere. */
+const IDENTITY_KEY = 'camp-identity';
+
+export interface CampIdentity {
+	id: string | null;
+	name: string | null;
+}
+
+/** The open camp's id and name, or nulls. */
+export function readCampIdentity(): CampIdentity {
+	const raw = readUnknownJson(IDENTITY_KEY);
+	if (!isRecord(raw)) return { id: null, name: null };
+	return {
+		id: typeof raw.id === 'string' ? raw.id : null,
+		// Capped: this goes straight into the navigation bar.
+		name: typeof raw.name === 'string' ? raw.name.slice(0, 120) : null
+	};
+}
+
+export function saveCampIdentity(id: string | null, name: string | null): void {
+	if (!id && !name) {
+		removeKey(IDENTITY_KEY);
+		return;
+	}
+	writeJson(IDENTITY_KEY, { id, name });
 }

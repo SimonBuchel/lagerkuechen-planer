@@ -2,6 +2,8 @@
 	import { resolve } from '$app/paths';
 	import { tr } from '$lib/i18n/locale.svelte';
 
+	let { data } = $props();
+
 	const steps = [
 		{ n: '1', icon: '📄', key: 'step1' },
 		{ n: '2', icon: '🍽️', key: 'step2' },
@@ -51,13 +53,22 @@
 		<h1 class="mt-5 text-4xl font-semibold tracking-tight sm:text-5xl">Lagerküchen-Planer</h1>
 		<p class="mx-auto mt-4 max-w-2xl text-lg text-black/60">{tr('landing.subtitle')}</p>
 		<div class="mt-8 flex flex-wrap justify-center gap-3">
-			<a href={resolve('/import')} class="ec-btn ec-btn--primary px-6 py-3 text-base">
-				{tr('landing.cta')}
-			</a>
-			<a href={resolve('/lager')} class="ec-btn ec-btn--outlined px-6 py-3 text-base">
-				Ohne Import starten
-			</a>
+			{#if data.gated}
+				<a href={resolve('/login')} class="ec-btn ec-btn--primary px-6 py-3 text-base">
+					Anmelden und loslegen
+				</a>
+			{:else}
+				<a href={resolve('/import')} class="ec-btn ec-btn--primary px-6 py-3 text-base">
+					{tr('landing.cta')}
+				</a>
+				<a href={resolve('/lager')} class="ec-btn ec-btn--outlined px-6 py-3 text-base">
+					Ohne Import starten
+				</a>
+			{/if}
 		</div>
+		{#if data.gated}
+			<p class="mt-4 text-sm text-black/60">Anmeldung per Login-Link – kein Passwort nötig.</p>
+		{/if}
 	</div>
 </section>
 
@@ -80,8 +91,8 @@
 	</div>
 
 	<!-- Why -->
-	<h2 class="mt-16 text-center text-xl font-bold text-gray-900">Nicht einfach ein Menüplan</h2>
-	<p class="mx-auto mt-2 max-w-2xl text-center text-sm text-gray-600">
+	<h2 class="mt-16 text-center text-xl font-semibold text-white">Nicht einfach ein Menüplan</h2>
+	<p class="mx-auto mt-2 max-w-2xl text-center text-sm text-white/75">
 		Der Planer denkt mit – Saison, Lagerart, Ernährung, Allergien und Programm fliessen automatisch
 		ein.
 	</p>

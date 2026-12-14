@@ -44,11 +44,30 @@ export const session = $state<{
 	program: ParsedProgram | null;
 	plan: MenuPlan | null;
 	context: CampContext;
+	/**
+	 * The open camp: its name, and its server id once it has been saved.
+	 *
+	 * The name is what the navigation shows, the way eCamp shows the camp it
+	 * is in. The id is null for a camp that only exists in this browser, which
+	 * is every camp until somebody signs in and saves it.
+	 */
+	campName: string | null;
+	campId: string | null;
 }>({
 	program: null,
 	plan: null,
-	context: defaultCampContext()
+	context: defaultCampContext(),
+	campName: null,
+	campId: null
 });
+
+/** Closes the open camp, so the app is back at the camp list. */
+export function closeCamp(): void {
+	session.program = null;
+	session.plan = null;
+	session.campName = null;
+	session.campId = null;
+}
 
 /**
  * Takes a freshly imported programme and immediately derives a suggested menu

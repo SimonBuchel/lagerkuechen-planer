@@ -11,6 +11,7 @@
 import { session, setProgram } from '$lib/stores/session.svelte';
 import { sanitizeCampContext } from '$lib/stores/context-schema';
 import { readJson, writeJson, isStringArray } from '$lib/storage/local';
+import { saveCampIdentity } from '$lib/storage/persist';
 import type { CampState } from '$lib/storage/camp-state';
 import type { CampPayload } from './camps';
 import type { ParsedProgram } from '$lib/parser/types';
@@ -75,8 +76,11 @@ export function snapshot(name: string, place: string | null): CampPayload {
  * unknown to this code as a hand-made request, and repairing it here is what
  * stops one bad field from blanking a page.
  */
-export function restore(state: unknown): void {
+export function restore(state: unknown, camp?: { id: string; name: string }): void {
 	const source = (state ?? {}) as Partial<CampState>;
+
+	session.campName = camp?.name ?? null;
+	session.campId = camp?.id ?? null;
 
 	session.context = sanitizeCampContext(source.context, session.context);
 
@@ -95,4 +99,5 @@ export function restore(state: unknown): void {
 
 	writeJson(CONTEXT_KEY, session.context);
 	writeJson(CHECKED_KEY, Array.isArray(source.checked) ? source.checked : []);
+	saveCampIdentity(session.campId, session.campName);
 }
