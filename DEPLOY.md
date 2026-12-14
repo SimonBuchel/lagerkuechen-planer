@@ -201,6 +201,25 @@ er gar nicht, statt zu erscheinen und nicht zu funktionieren.
 Angefragt wird nur `openid email`. Name, Bild und Kontakte gehen die App
 nichts an, und Kapitel 8 speichert ohnehin keine Klarnamen.
 
+#### Stand der produktiven Einrichtung (14.12.2026)
+
+Google-Cloud-Projekt `lagerkuechen-planer`, Zustimmungsbildschirm als
+**Extern** konfiguriert, OAuth-Client `Lagerkuechen-Planer Web` mit der
+Weiterleitungs-URI `https://lagerkuechen-planer.vercel.app/auth/google/callback`.
+`GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` stehen bei Vercel in Production.
+
+Der Zustimmungsbildschirm steht im Status **Test**. Das heisst: nur Adressen,
+die unter _Zielgruppe → Testnutzer_ eingetragen sind, kommen durch — maximal
+100 über die gesamte Lebensdauer der App.
+
+Veröffentlichen geht erst mit einer **eigenen Domain**. Google verlangt dafür
+auf der Branding-Seite Startseite, Datenschutzerklärung und Nutzungsbedingungen
+sowie eine _autorisierte Domain_, und eine autorisierte Domain muss in der
+Google Search Console auf uns verifiziert sein. `vercel.app` gehört Vercel und
+lässt sich nicht verifizieren. Solange die App unter `*.vercel.app` läuft,
+bleibt sie also im Testmodus; die Anmeldung funktioniert dort vollständig, nur
+eben für eingetragene Adressen.
+
 ### Warum kein Code von eCamp übernommen wurde
 
 eCamp3 steht unter **AGPL-3.0**. Paragraf 13 greift ausdrücklich bei Software,
