@@ -34,12 +34,26 @@ test('Ein gefälschtes Session-Cookie öffnet nichts', async ({ context, request
 });
 
 test('Der Cron-Endpunkt verlangt sein Token', async ({ request }) => {
-	expect((await request.post('/api/cron/cleanup')).status()).toBe(401);
-	expect(
-		(
-			await request.post('/api/cron/cleanup', { headers: { authorization: 'Bearer falsch' } })
-		).status()
-	).toBe(401);
+	// Vercel ruft geplante Jobs per GET auf, andere Scheduler per POST --
+	// beide Wege müssen gleich streng sein.
+	for (const call of [
+		request.get('/api/cron/cleanup'),
+		request.post('/api/cron/cleanup'),
+		request.get('/api/cron/cleanup', { headers: { authorization: 'Bearer falsch' } }),
+		request.post('/api/cron/cleanup', { headers: { authorization: 'Bearer falsch' } })
+	]) {
+		expect((await call).status()).toBe(401);
+	}
+});
+
+test('Der Health-Endpunkt verrät keine Werte', async ({ request }) => {
+	const response = await request.get('/api/health');
+	const body = await response.json();
+	// Nur Booleans und ein Zustandswort -- nie eine Verbindungszeichenfolge
+	// und nie ein Schlüssel.
+	expect(body.database).toBe('not-configured');
+	expect(body.auth).toBe(true);
+	expect(JSON.stringify(body)).not.toMatch(/postgres:|secret|@|key/i);
 });
 
 test('Login-Link anfordern verrät nicht, ob es das Konto gibt', async ({ page }) => {

@@ -11,6 +11,7 @@
  *   STRIPE_WEBHOOK_SECRET  - Stripe webhook signing secret
  *   STRIPE_PRICE_ID        - the subscription/one-off price id
  *   DATABASE_URL           - Postgres connection string (EU region)
+ *   CRON_SECRET            - bearer token for the retention cron (defaults to AUTH_SECRET)
  *   PUBLIC_BASE_URL        - external base URL for links
  *
  * Optional, for the eCamp direct import:
@@ -30,6 +31,14 @@ export const config = {
 	stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET ?? '',
 	stripePriceId: env.STRIPE_PRICE_ID ?? '',
 	databaseUrl: env.DATABASE_URL ?? '',
+	/**
+	 * Token the retention cron must present.
+	 *
+	 * Vercel sends `Authorization: Bearer $CRON_SECRET` on a scheduled call,
+	 * so the name is theirs. Falls back to AUTH_SECRET, which keeps a
+	 * deployment that only sets one secret working.
+	 */
+	cronSecret: env.CRON_SECRET || env.AUTH_SECRET || '',
 	baseUrl: env.PUBLIC_BASE_URL ?? 'http://localhost:5173',
 	anthropicApiKey: env.ANTHROPIC_API_KEY ?? '',
 	/** eCamp v3 API base (direct import). Override only for a self-hosted eCamp. */
@@ -63,6 +72,7 @@ export const isConfigured = {
 	payments: config.stripeSecretKey.length > 0 && config.stripePriceId.length > 0,
 	webhooks: config.stripeWebhookSecret.length > 0,
 	database: config.databaseUrl.length > 0,
+	cron: config.cronSecret.length >= 16,
 	ai: config.anthropicApiKey.length > 0,
 	ecamp: config.ecampDirectImport === '1',
 	/** OAuth needs both the feature flag and a client id from eCamp. */

@@ -17,11 +17,11 @@ import { purgeDueCamps } from '$lib/server/camps';
  * Neither is left to run only when someone happens to open the app: a
  * deletion deadline that depends on traffic is not a deadline.
  */
-export const POST: RequestHandler = async ({ request }) => {
+async function runCleanup(request: Request): Promise<Response> {
 	// Constant-time comparison: a plain `!==` leaks the secret byte by byte to
 	// anyone who can measure the response time.
 	const auth = request.headers.get('authorization') ?? '';
-	if (!isConfigured.auth || !timingSafeCompare(auth, `Bearer ${config.authSecret}`)) {
+	if (!isConfigured.cron || !timingSafeCompare(auth, `Bearer ${config.cronSecret}`)) {
 		return text('unauthorized', { status: 401 });
 	}
 	if (!isConfigured.database) {
@@ -46,4 +46,12 @@ export const POST: RequestHandler = async ({ request }) => {
 		},
 		{ status: failures.length === 0 ? 200 : 500 }
 	);
-};
+}
+
+/**
+ * Vercel invokes a scheduled job with GET; a human or another scheduler is
+ * more likely to POST. Both run the same thing — the bearer token is what
+ * authorises it, not the verb.
+ */
+export const GET: RequestHandler = ({ request }) => runCleanup(request);
+export const POST: RequestHandler = ({ request }) => runCleanup(request);
