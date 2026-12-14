@@ -19,6 +19,7 @@
 	import type { Allergen, Severity } from '$lib/allergens/types';
 	import type { DietHabit } from '$lib/diet/habits';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { TEAM_LIMITS, initialsOf, newMemberId } from '$lib/stores/team';
 
 	const ROLES: Role[] = ['teilnehmende', 'leitende', 'kuechenteam', 'besuch'];
 	const AGE_BANDS: AgeBand[] = ['6-10', '11-14', '15-17', '18+'];
@@ -58,6 +59,21 @@
 	$effect(() => {
 		session.campPlace = campPlace.trim() ? campPlace : null;
 	});
+
+	// Kitchen team: added empty and named in place, so adding somebody is one
+	// click and not a dialog.
+	function addMember() {
+		ctx.kitchenTeam.push({ id: newMemberId(), label: '' });
+	}
+
+	function removeMember(id: string) {
+		const i = ctx.kitchenTeam.findIndex((m) => m.id === id);
+		if (i >= 0) ctx.kitchenTeam.splice(i, 1);
+		// An assignment to somebody who left would render as a blank avatar.
+		for (const meta of Object.values(session.plan?.meta ?? {})) {
+			meta.cooks = meta.cooks.filter((c) => c !== id);
+		}
+	}
 
 	let deleting = $state(false);
 	let deleteError = $state<string | null>(null);
@@ -247,6 +263,50 @@
 					<span class="text-sm text-ec-error">{deleteError}</span>
 				{/if}
 			</div>
+		</section>
+
+		<!--
+			Küchenteam.
+
+			The list a meal's "Verantwortlich" is picked from. eCamp picks from
+			the camp's user accounts; this app has none, so the team is kept
+			here — and as Pfadinamen, because Kapitel 8 allows no civil names.
+		-->
+		<section class="ec-card p-5 lg:col-span-2">
+			<h2 class="font-semibold text-gray-900">👩‍🍳 Küchenteam</h2>
+			<p class="mt-0.5 text-xs text-gray-500">
+				Wer für ein Menü verantwortlich sein kann. <strong>Pfadinamen oder Kürzel</strong> — keine bürgerlichen
+				Namen.
+			</p>
+			<ul class="mt-3 flex flex-wrap gap-2">
+				{#each ctx.kitchenTeam as member (member.id)}
+					<li class="flex items-center gap-1.5 rounded-full bg-gray-100 py-1 pr-1 pl-1.5">
+						<span class="ec-avatar ec-avatar--sm">{initialsOf(member.label)}</span>
+						<input
+							class="w-28 border-0 bg-transparent p-0 text-sm text-gray-800 focus:ring-0"
+							bind:value={member.label}
+							maxlength={TEAM_LIMITS.labelLength}
+							aria-label="Pfadiname"
+						/>
+						<button
+							class="rounded-full px-1.5 text-gray-400 hover:bg-gray-200 hover:text-gray-700"
+							title="Entfernen"
+							aria-label="{member.label} entfernen"
+							onclick={() => removeMember(member.id)}>×</button
+						>
+					</li>
+				{/each}
+				{#if ctx.kitchenTeam.length < TEAM_LIMITS.members}
+					<li>
+						<button class="ec-btn ec-btn--outlined" onclick={addMember}>+ Person</button>
+					</li>
+				{/if}
+			</ul>
+			{#if ctx.kitchenTeam.length === 0}
+				<p class="mt-2 text-xs text-gray-400">
+					Noch niemand erfasst. Ohne Küchenteam bleibt «Verantwortlich» beim Menü leer.
+				</p>
+			{/if}
 		</section>
 
 		<!-- Rahmen -->

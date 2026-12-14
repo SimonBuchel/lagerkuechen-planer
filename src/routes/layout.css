@@ -261,6 +261,13 @@ body {
 	letter-spacing: 0;
 }
 
+/** The same badge at list size, where several sit side by side. */
+.ec-avatar--sm {
+	width: 24px;
+	height: 24px;
+	font-size: 0.625rem;
+}
+
 /* --------------------------------------------------------------------------
    Tables — the material list look of the Material overview.
    -------------------------------------------------------------------------- */

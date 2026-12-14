@@ -10,6 +10,7 @@ import { planIsStale, suggestPlan } from '$lib/menu/autoplan';
 import type { MenuPlan } from '$lib/menu/plan';
 import type { CampType, Season } from '$lib/menu/diet';
 import type { AllergyProfile } from '$lib/allergens/types';
+import type { TeamMember } from './team';
 import type {
 	ActivityLevel,
 	DietComposition,
@@ -33,6 +34,8 @@ export interface CampContext {
 	season: Season;
 	/** House vs. tent camp — drives oven/complexity choices. */
 	campType: CampType;
+	/** Who can be made responsible for a meal — pseudonyms only (Kapitel 8). */
+	kitchenTeam: TeamMember[];
 }
 
 // defaultCampContext lives in context-schema.ts, which has no runes and so

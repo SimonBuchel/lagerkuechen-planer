@@ -16,6 +16,7 @@ import type { CampState } from '$lib/storage/camp-state';
 import type { CampPayload } from './camps';
 import type { ParsedProgram } from '$lib/parser/types';
 import type { MenuPlan } from '$lib/menu/plan';
+import { sanitizeMetaMap } from '$lib/menu/meta';
 
 /** The key the shopping list keeps its ticks under. */
 const CHECKED_KEY = 'einkauf-checked';
@@ -108,6 +109,14 @@ export function restore(
 	// A saved plan wins over the one setProgram just derived: it is the one
 	// the user actually chose.
 	if (source.plan) session.plan = source.plan as MenuPlan;
+
+	// The per-meal data is the one part of the plan that is free-form, so it
+	// is the one part worth checking. Assignments to a cook the team no longer
+	// has are dropped here rather than rendering as a blank avatar later.
+	if (session.plan) {
+		const cooks = new Set(session.context.kitchenTeam.map((m) => m.id));
+		session.plan.meta = sanitizeMetaMap(session.plan.meta, cooks);
+	}
 
 	writeJson(CONTEXT_KEY, session.context);
 	writeJson(CHECKED_KEY, Array.isArray(source.checked) ? source.checked : []);

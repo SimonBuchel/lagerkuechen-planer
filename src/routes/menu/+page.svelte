@@ -29,7 +29,10 @@
 	} from '$lib/menu/diet';
 	import { buildRecipeCatalog, type AiAssignment, type AiPlanInput } from '$lib/menu/ai';
 	import { page } from '$app/state';
-	import MealCard from './MealCard.svelte';
+	import MealRow from './MealRow.svelte';
+	import { readMeta, type MealMeta, type MealTag } from '$lib/menu/meta';
+	import type { TeamMember } from '$lib/stores/team';
+	import type { MealView } from './types';
 	import { mealTimeFor } from '$lib/menu/times';
 	import MenuGrid from './MenuGrid.svelte';
 	import { readJson, writeJson } from '$lib/storage/local';
@@ -107,12 +110,33 @@
 	// Everything shown per day/meal, computed once.
 	const VIEW_KEY = 'menu-view';
 
-	/** Calendar first: it is the overview, and the list is the detail. */
-	let view = $state<'kalender' | 'liste'>('kalender');
+	/**
+	 * The list is the overview and the default, the way eCamp opens on its
+	 * activity list. The calendar answers a narrower question — when is there
+	 * a gap between two meals — and is one click away.
+	 */
+	let view = $state<'kalender' | 'liste'>('liste');
 	$effect(() => {
 		const stored = readJson<string>(VIEW_KEY, (v): v is string => typeof v === 'string');
 		if (stored === 'liste' || stored === 'kalender') view = stored;
 	});
+
+	/**
+	 * The colour a row carries: the kitchen's own label if it set one, and
+	 * otherwise what the recipe is. Most meals never need the override.
+	 */
+	function tagFor(dayIndex: number, meal: MealView): MealTag {
+		const own = readMeta(plan, dayIndex, meal.slot).tag;
+		if (own) return own;
+		if (meal.diet?.profile === 'vegan') return 'vegan';
+		if (meal.diet?.profile === 'vegetarian') return 'vegi';
+		return 'normal';
+	}
+
+	/** The team members assigned to a meal, in the order the team is kept. */
+	function cooksFor(meta: MealMeta): TeamMember[] {
+		return ctx.kitchenTeam.filter((m) => meta.cooks.includes(m.id));
+	}
 
 	function setView(next: 'kalender' | 'liste') {
 		view = next;
@@ -253,21 +277,6 @@
 	function clearAll() {
 		if (program) session.plan = buildPlan(program);
 	}
-	function setSlot(di: number, slot: MealSlot, value: string) {
-		if (session.plan) session.plan.days[di].slots[slot] = value || null;
-	}
-
-	let dragSrc = $state<{ day: number; slot: MealSlot } | null>(null);
-	function onDrop(day: number, slot: MealSlot) {
-		if (!session.plan || !dragSrc) return;
-		const rid = session.plan.days[dragSrc.day].slots[dragSrc.slot];
-		if (rid) {
-			session.plan.days[day].slots[slot] = rid;
-			if (!(dragSrc.day === day && dragSrc.slot === slot))
-				session.plan.days[dragSrc.day].slots[dragSrc.slot] = null;
-		}
-		dragSrc = null;
-	}
 </script>
 
 <svelte:head><title>Menüplan – Lagerküchen-Planer</title></svelte:head>
@@ -337,7 +346,7 @@
 
 		<p class="mt-3 text-sm text-gray-500">
 			Mengen gelten <strong>pro Person</strong> und sind auf {heads} Personen hochgerechnet. Jede Zuteilung
-			ist ein Vorschlag – per Auswahl oder Drag-and-Drop änderbar.
+			ist ein Vorschlag – klick ein Menü an, um es zu ändern.
 			<br />
 			<span class="text-gray-400">
 				Küche: {ctx.campType === 'zelt' ? 'Zeltlager' : 'Hauslager'} ·
@@ -368,14 +377,14 @@
 
 		<div class="mt-6 flex gap-1">
 			<button
-				class="ec-btn {view === 'kalender' ? 'ec-btn--primary' : 'ec-btn--outlined'}"
-				aria-pressed={view === 'kalender'}
-				onclick={() => setView('kalender')}>📅 Kalender</button
-			>
-			<button
 				class="ec-btn {view === 'liste' ? 'ec-btn--primary' : 'ec-btn--outlined'}"
 				aria-pressed={view === 'liste'}
 				onclick={() => setView('liste')}>☰ Liste</button
+			>
+			<button
+				class="ec-btn {view === 'kalender' ? 'ec-btn--primary' : 'ec-btn--outlined'}"
+				aria-pressed={view === 'kalender'}
+				onclick={() => setView('kalender')}>📅 Kalender</button
 			>
 		</div>
 
@@ -396,13 +405,17 @@
 			</p>
 		{/if}
 
-		<div class="mt-6 space-y-5" class:hidden={view === 'kalender'}>
+		<!--
+			The list, in eCamp's shape: one card, a grey header per day, and a
+			row per meal. Clicking a row opens the meal; nothing is edited here.
+		-->
+		<div class="ec-card mt-4" class:hidden={view === 'kalender'}>
 			{#each days as day (day.index)}
-				<section class="ec-card" id="tag-{day.index}">
+				<section id="tag-{day.index}">
 					<header
-						class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
+						class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2"
 					>
-						<h2 class="font-semibold text-gray-900">
+						<h2 class="text-sm font-semibold text-gray-700">
 							Tag {day.index + 1}{day.date ? ` · ${day.date}` : ''}
 						</h2>
 						<div class="flex flex-wrap gap-1">
@@ -426,22 +439,23 @@
 						</div>
 					{/if}
 
-					<div class="grid gap-px bg-gray-100 sm:grid-cols-2 lg:grid-cols-3">
-						{#each day.meals as m (m.slot)}
-							{#if m.core || m.recipe}
-								<MealCard
+					<ul class="divide-y divide-gray-100">
+						{#each day.meals.filter((m) => m.core || m.recipe) as m, i (m.slot)}
+							<li>
+								<MealRow
 									meal={m}
-									{heads}
-									{vegiCount}
-									onSelect={(id) => setSlot(day.index, m.slot, id)}
-									onDragStart={() => (dragSrc = { day: day.index, slot: m.slot })}
-									onDrop={() => onDrop(day.index, m.slot)}
+									dayIndex={day.index}
+									ordinal={i + 1}
+									meta={readMeta(plan, day.index, m.slot)}
+									tag={tagFor(day.index, m)}
+									cooks={cooksFor(readMeta(plan, day.index, m.slot))}
 								/>
-							{/if}
+							</li>
 						{/each}
-					</div>
+					</ul>
+
 					{#if day.meals.some((m) => !m.core && !m.recipe)}
-						<div class="flex flex-wrap items-center gap-2 border-t border-gray-100 px-4 py-2.5">
+						<div class="flex flex-wrap items-center gap-2 border-t border-gray-100 px-4 py-2">
 							<span class="text-xs text-gray-400">Ergänzen:</span>
 							{#each day.meals.filter((m) => !m.core && !m.recipe) as m (m.slot)}
 								<button

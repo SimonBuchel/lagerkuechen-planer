@@ -12,6 +12,7 @@ import { VARIETY_WINDOW_DAYS } from '../rules/checks';
 import { recipeIsHeavy, sortRecipesSmart, type CampType, type Season } from './diet';
 import { recipeIsBlocked } from './fit';
 import type { MealSlot } from '../rules/types';
+import type { MealMeta } from './meta';
 
 /** Meals every day gets. */
 export const CORE_SLOTS: readonly MealSlot[] = ['zmorge', 'zmittag', 'znacht'];
@@ -46,6 +47,13 @@ export interface MenuDay {
 
 export interface MenuPlan {
 	days: MenuDay[];
+	/**
+	 * Per-meal planning data, keyed `dayIndex:slot` — see `menu/meta`.
+	 *
+	 * Optional on purpose: a plan the autoplanner just produced has none, and
+	 * every reader goes through `readMeta`, which answers for an absent map.
+	 */
+	meta?: Record<string, MealMeta>;
 }
 
 function emptySlots(): Record<MealSlot, string | null> {

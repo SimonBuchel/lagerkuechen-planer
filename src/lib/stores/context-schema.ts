@@ -18,6 +18,7 @@ import { DIET_HABIT_KEYS, type DietHabit } from '../diet/habits';
 import type { CampType, Season } from '../menu/diet';
 import type { ActivityLevel, AgeBand, PersonGroup, Role } from '../quantities/types';
 import type { CampContext } from './session.svelte';
+import { sanitizeTeam } from './team';
 
 const ROLES: ReadonlySet<Role> = new Set(['teilnehmende', 'leitende', 'kuechenteam', 'besuch']);
 const AGE_BANDS: ReadonlySet<AgeBand> = new Set(['6-10', '11-14', '15-17', '18+']);
@@ -177,7 +178,8 @@ export function defaultCampContext(): CampContext {
 		budgetPerPersonDay: 12,
 		grossverbraucher: false,
 		season: 'sommer',
-		campType: 'zelt'
+		campType: 'zelt',
+		kitchenTeam: []
 	};
 }
 
@@ -197,6 +199,7 @@ export function sanitizeCampContext(raw: unknown, fallback: CampContext): CampCo
 		),
 		grossverbraucher: asBoolean(raw.grossverbraucher, fallback.grossverbraucher),
 		season: pickFrom<Season>(raw.season, SEASONS, fallback.season),
-		campType: pickFrom<CampType>(raw.campType, CAMP_TYPES, fallback.campType)
+		campType: pickFrom<CampType>(raw.campType, CAMP_TYPES, fallback.campType),
+		kitchenTeam: sanitizeTeam(raw.kitchenTeam)
 	};
 }
