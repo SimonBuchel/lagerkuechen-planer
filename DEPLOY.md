@@ -193,10 +193,10 @@ er gar nicht, statt zu erscheinen und nicht zu funktionieren.
    Muss zeichengenau stimmen, sonst weist Google die Anmeldung ab.
 4. Client-ID und Client-Geheimnis bei Vercel setzen:
 
-| Variable | Wert |
-| --- | --- |
-| `GOOGLE_CLIENT_ID` | `….apps.googleusercontent.com` |
-| `GOOGLE_CLIENT_SECRET` | das Geheimnis aus der Konsole |
+| Variable               | Wert                           |
+| ---------------------- | ------------------------------ |
+| `GOOGLE_CLIENT_ID`     | `….apps.googleusercontent.com` |
+| `GOOGLE_CLIENT_SECRET` | das Geheimnis aus der Konsole  |
 
 Angefragt wird nur `openid email`. Name, Bild und Kontakte gehen die App
 nichts an, und Kapitel 8 speichert ohnehin keine Klarnamen.
@@ -209,3 +209,26 @@ Werk unter AGPL stellen und jedem Nutzer den Quelltext anbieten. Für eine App
 mit Stripe-Abo wäre das eine weitreichende Entscheidung. Übernommen wurden
 darum nur Aufbau und Verhalten der Seiten; jede Zeile Code ist selbst
 geschrieben.
+
+### Wenn Port 5432 blockiert ist
+
+In manchen Firmennetzen wird ausgehendes PostgreSQL (Port 5432) verworfen.
+Das sieht aus wie ein Datenbankproblem, ist aber keines: Die TCP-Verbindung
+öffnet in Millisekunden und wird dann mitten im Handschlag zurückgesetzt.
+
+`npm run db:setup` fängt das ab und spielt das Schema im zweiten Anlauf über
+Neons HTTPS-Endpunkt auf Port 443 ein. Nur für diese einmalige Einrichtung —
+die App selbst spricht immer normales PostgreSQL, und Vercel hat die
+Blockade nicht.
+
+### Gepoolt oder direkt?
+
+Bei Vercel steht die **gepoolte** Verbindung (`…-pooler.…`). Serverlose
+Funktionen starten viele kurze Instanzen und würden die Verbindungen einer
+direkten Verbindung erschöpfen. `prepare: false` in `src/lib/server/db.ts` ist
+dafür Pflicht — PgBouncer im Transaktionsmodus kann keine Prepared Statements.
+`channel_binding=require` muss aus der Zeichenfolge raus, das kann der Pooler
+ebenfalls nicht.
+
+Für `db:setup` dagegen die **direkte** Verbindung nehmen: Das Schema läuft in
+einer Transaktion.
