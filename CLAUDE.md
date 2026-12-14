@@ -38,12 +38,14 @@ bei jedem Commit grün getestet sein.
 
 ## Phasen (Kapitel 10)
 
-1. **Parser** — eCamp-PDF → JSON, Fixture-Tests, Import-Assistent. ← _aktuell_
-2. Mengen & Rezepte
-3. Menüplan & Regeln
-4. Einkauf & Dossier
-5. Konto, Zahlung, Recht
-6. Ausbau
+1. ~~**Parser** — eCamp-PDF → JSON, Fixture-Tests, Import-Assistent.~~
+2. ~~Mengen & Rezepte~~
+3. ~~Menüplan & Regeln~~
+4. ~~Einkauf & Dossier~~
+5. ~~Konto, Zahlung, Recht~~ — gebaut. Produktiv fehlen noch `DATABASE_URL`,
+   `AUTH_SECRET` und ein Mail-Key; das SQL lief noch nie gegen ein echtes
+   PostgreSQL.
+6. **Ausbau** ← _aktuell_
 
 Siehe das Original-Briefing für die vollständigen Details zu Rechenkern (5),
 Regelwerk (6), Ausgaben (7) und Definition of Done (11).

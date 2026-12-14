@@ -14,7 +14,13 @@ export default defineConfig({
 			},
 
 			// Hosting auf Vercel, Region Frankfurt (EU) – Kapitel 9: EU/CH erzwingen.
-			adapter: adapter({ runtime: 'nodejs22.x', regions: ['fra1'] }),
+			//
+			// The end-to-end suite builds without it. The adapt step creates
+			// symlinks, which Windows refuses without elevation, and the suite
+			// serves the build through `vite preview` rather than Vercel, so
+			// the adapter's output would go unused anyway. The compile itself
+			// is identical, which is what those tests exercise.
+			adapter: process.env.E2E ? undefined : adapter({ runtime: 'nodejs22.x', regions: ['fra1'] }),
 
 			// Don't auto-register the service worker in dev (it caches modules and
 			// causes stale HMR). We register it manually in production only.

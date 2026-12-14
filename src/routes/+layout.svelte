@@ -8,15 +8,18 @@
 	import { defaultCampContext, session } from '$lib/stores/session.svelte';
 	import { sanitizeCampContext } from '$lib/stores/context-schema';
 	import { readUnknownJson, writeJson } from '$lib/storage/local';
+	import { readPlan, readProgram, savePlan, saveProgram } from '$lib/storage/persist';
 	import { loadCustomRecipes } from '$lib/recipes/storage';
 	import { LOCALES } from '$lib/i18n';
 	import { locale, setLocale, tr } from '$lib/i18n/locale.svelte';
 
 	let { children, data } = $props();
 
-	// Persist the camp setup across reloads (customer-ready: settings should stick).
+	// Persist the whole camp across reloads. The context always survived; the
+	// programme and the plan did not, so a refresh emptied every page and the
+	// PDF had to be imported again.
 	const CONTEXT_KEY = 'camp-context';
-	let contextHydrated = $state(false);
+	let hydrated = $state(false);
 
 	onMount(() => {
 		// Stored data is untrusted: it may come from an older version, another tab
@@ -24,12 +27,29 @@
 		// an unchecked value surfaces much later as a broken calculation.
 		const stored = readUnknownJson(CONTEXT_KEY);
 		Object.assign(session.context, sanitizeCampContext(stored, defaultCampContext()));
-		contextHydrated = true;
+
+		// Only restore a camp that is not already open: a client-side
+		// navigation keeps the store, and overwriting it from storage would
+		// undo edits the user just made.
+		if (!session.program) session.program = readProgram();
+		if (!session.plan) session.plan = readPlan();
+
+		hydrated = true;
 	});
 
 	$effect(() => {
-		if (!contextHydrated) return;
+		if (!hydrated) return;
 		writeJson(CONTEXT_KEY, session.context);
+	});
+
+	$effect(() => {
+		if (!hydrated) return;
+		saveProgram(session.program);
+	});
+
+	$effect(() => {
+		if (!hydrated) return;
+		savePlan(session.plan);
 	});
 
 	// Register the offline service worker in production only (Kapitel 7: PWA).
