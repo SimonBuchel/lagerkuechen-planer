@@ -105,23 +105,33 @@ const IDENTITY_KEY = 'camp-identity';
 export interface CampIdentity {
 	id: string | null;
 	name: string | null;
+	place: string | null;
 }
 
-/** The open camp's id and name, or nulls. */
+/** Capped, because the name goes straight into the navigation bar. */
+function label(value: unknown): string | null {
+	return typeof value === 'string' ? value.slice(0, 120) : null;
+}
+
+/** The open camp's id, name and place, or nulls. */
 export function readCampIdentity(): CampIdentity {
 	const raw = readUnknownJson(IDENTITY_KEY);
-	if (!isRecord(raw)) return { id: null, name: null };
+	if (!isRecord(raw)) return { id: null, name: null, place: null };
 	return {
 		id: typeof raw.id === 'string' ? raw.id : null,
-		// Capped: this goes straight into the navigation bar.
-		name: typeof raw.name === 'string' ? raw.name.slice(0, 120) : null
+		name: label(raw.name),
+		place: label(raw.place)
 	};
 }
 
-export function saveCampIdentity(id: string | null, name: string | null): void {
+export function saveCampIdentity(
+	id: string | null,
+	name: string | null,
+	place: string | null = null
+): void {
 	if (!id && !name) {
 		removeKey(IDENTITY_KEY);
 		return;
 	}
-	writeJson(IDENTITY_KEY, { id, name });
+	writeJson(IDENTITY_KEY, { id, name, place });
 }

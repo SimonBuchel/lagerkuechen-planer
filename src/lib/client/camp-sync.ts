@@ -76,10 +76,14 @@ export function snapshot(name: string, place: string | null): CampPayload {
  * unknown to this code as a hand-made request, and repairing it here is what
  * stops one bad field from blanking a page.
  */
-export function restore(state: unknown, camp?: { id: string; name: string }): void {
+export function restore(
+	state: unknown,
+	camp?: { id: string; name: string; place?: string | null }
+): void {
 	const source = (state ?? {}) as Partial<CampState>;
 
 	session.campName = camp?.name ?? null;
+	session.campPlace = camp?.place ?? null;
 	session.campId = camp?.id ?? null;
 
 	session.context = sanitizeCampContext(source.context, session.context);
@@ -99,5 +103,5 @@ export function restore(state: unknown, camp?: { id: string; name: string }): vo
 
 	writeJson(CONTEXT_KEY, session.context);
 	writeJson(CHECKED_KEY, Array.isArray(source.checked) ? source.checked : []);
-	saveCampIdentity(session.campId, session.campName);
+	saveCampIdentity(session.campId, session.campName, session.campPlace);
 }

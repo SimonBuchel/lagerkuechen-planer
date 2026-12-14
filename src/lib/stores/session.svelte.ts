@@ -45,19 +45,26 @@ export const session = $state<{
 	plan: MenuPlan | null;
 	context: CampContext;
 	/**
-	 * The open camp: its name, and its server id once it has been saved.
+	 * The open camp: its name and place, and its server id once it exists.
 	 *
 	 * The name is what the navigation shows, the way eCamp shows the camp it
-	 * is in. The id is null for a camp that only exists in this browser, which
-	 * is every camp until somebody signs in and saves it.
+	 * is in. The id is null only until the autosave has created the camp —
+	 * and it stays null for good on a deployment without a database, where
+	 * the browser's own copy is all there is.
+	 *
+	 * The place lives here too, even though nothing in the app displays it
+	 * while planning: the autosave sends the whole camp on every write, and a
+	 * field it cannot see is a field it would silently erase.
 	 */
 	campName: string | null;
+	campPlace: string | null;
 	campId: string | null;
 }>({
 	program: null,
 	plan: null,
 	context: defaultCampContext(),
 	campName: null,
+	campPlace: null,
 	campId: null
 });
 
@@ -66,6 +73,7 @@ export function closeCamp(): void {
 	session.program = null;
 	session.plan = null;
 	session.campName = null;
+	session.campPlace = null;
 	session.campId = null;
 }
 

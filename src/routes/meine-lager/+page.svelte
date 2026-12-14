@@ -1,26 +1,27 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { session } from '$lib/stores/session.svelte';
-	import { restore, snapshot } from '$lib/client/camp-sync';
-	import { createCamp, deleteCamp, loadCamp, updateCamp } from '$lib/client/camps';
+	import { closeCamp, session } from '$lib/stores/session.svelte';
+	import { clearStoredCamp } from '$lib/storage/persist';
+	import { restore } from '$lib/client/camp-sync';
+	import { deleteCamp, loadCamp, renameCamp } from '$lib/client/camps';
 	import type { CampSummary } from '$lib/client/camps';
 
 	let { data } = $props();
 
-	// A writable derived: assignments show a save or a delete immediately,
+	// A writable derived: assignments show a rename or a delete immediately,
 	// without a round trip, and the server’s list takes over again whenever
 	// it sends a new one.
 	let camps: CampSummary[] = $derived(data.camps);
 	let busy = $state<string | null>(null);
 	let message = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
-	/** The name offered when saving: the camp's eCamp id, else something neutral. */
+	// There is no "save the current camp" any more: a camp is written as it
+	// is planned, and created the first time there is anything to write. What
+	// is left is fixing the name it was given, which is what these hold.
+	let renaming = $state<string | null>(null);
 	let draftName = $state('');
 	let draftPlace = $state('');
-	let showSave = $state(false);
-
-	const hasPlan = $derived(session.program !== null || session.plan !== null);
 
 	/** Today, in local time: a camp that ended yesterday is already past. */
 	const todayIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
@@ -56,40 +57,35 @@
 			.join('');
 	}
 
-	function openSave() {
-		draftName = draftName || 'Lager';
-		showSave = true;
+	function startRename(camp: CampSummary) {
+		renaming = camp.id;
+		draftName = camp.name;
+		draftPlace = camp.place ?? '';
 		message = null;
 	}
 
-	async function saveAsNew() {
-		if (!draftName.trim()) {
+	async function saveRename(camp: CampSummary) {
+		const name = draftName.trim();
+		if (!name) {
 			message = { kind: 'error', text: 'Bitte einen Namen eingeben.' };
 			return;
 		}
-		busy = 'new';
-		const result = await createCamp(snapshot(draftName.trim(), draftPlace.trim() || null));
-		busy = null;
-		if (!result.ok) {
-			message = { kind: 'error', text: result.error };
-			return;
-		}
-		camps = [result.value.camp, ...camps];
-		showSave = false;
-		draftPlace = '';
-		message = { kind: 'ok', text: `«${result.value.camp.name}» gespeichert.` };
-	}
-
-	async function overwrite(camp: CampSummary) {
 		busy = camp.id;
-		const result = await updateCamp(camp.id, snapshot(camp.name, camp.place));
+		const result = await renameCamp(camp.id, { name, place: draftPlace.trim() || null });
 		busy = null;
 		if (!result.ok) {
 			message = { kind: 'error', text: result.error };
 			return;
 		}
 		camps = camps.map((c) => (c.id === camp.id ? result.value.camp : c));
-		message = { kind: 'ok', text: `«${camp.name}» aktualisiert.` };
+		// The navigation bar shows the open camp's name; renaming it anywhere
+		// else and leaving the bar on the old one would be its own small bug.
+		if (session.campId === camp.id) {
+			session.campName = result.value.camp.name;
+			session.campPlace = result.value.camp.place;
+		}
+		renaming = null;
+		message = { kind: 'ok', text: `Umbenannt in «${result.value.camp.name}».` };
 	}
 
 	async function open(camp: CampSummary) {
@@ -100,7 +96,7 @@
 			message = { kind: 'error', text: result.error };
 			return;
 		}
-		restore(result.value.camp.state, { id: camp.id, name: camp.name });
+		restore(result.value.camp.state, { id: camp.id, name: camp.name, place: camp.place });
 		await goto(resolve('/menu'));
 	}
 
@@ -118,6 +114,13 @@
 			return;
 		}
 		camps = camps.filter((c) => c.id !== camp.id);
+		// Deleting the camp that is open has to close it too. Leaving it in
+		// the store would let the autosave write it straight back, one second
+		// after the user watched it disappear.
+		if (session.campId === camp.id) {
+			closeCamp();
+			clearStoredCamp();
+		}
 		message = { kind: 'ok', text: `«${camp.name}» gelöscht.` };
 	}
 </script>
@@ -131,11 +134,6 @@
 			<p class="mt-1 text-sm text-white/75">Angemeldet als {data.email}</p>
 		</div>
 		<span class="flex flex-wrap gap-2">
-			{#if hasPlan && data.databaseConfigured}
-				<button class="ec-btn ec-btn--outlined" onclick={openSave}>
-					Aktuelles Lager speichern
-				</button>
-			{/if}
 			<a href={resolve('/import')} class="ec-btn ec-btn--success">
 				<span aria-hidden="true">+</span> Lager erstellen
 			</a>
@@ -162,33 +160,6 @@
 		</div>
 	{/if}
 
-	{#if showSave}
-		<div class="ec-card mt-6 p-5">
-			<h2 class="font-semibold">Aktuelles Lager speichern</h2>
-			<div class="mt-3 grid gap-3 sm:grid-cols-2">
-				<label class="block">
-					<span class="ec-label">Name</span>
-					<input
-						class="ec-field"
-						bind:value={draftName}
-						maxlength="120"
-						placeholder="Sommerlager"
-					/>
-				</label>
-				<label class="block">
-					<span class="ec-label">Ort (optional)</span>
-					<input class="ec-field" bind:value={draftPlace} maxlength="120" placeholder="Flims" />
-				</label>
-			</div>
-			<div class="mt-4 flex gap-2">
-				<button class="ec-btn ec-btn--success" disabled={busy === 'new'} onclick={saveAsNew}>
-					{busy === 'new' ? 'Speichern …' : 'Speichern'}
-				</button>
-				<button class="ec-btn ec-btn--text" onclick={() => (showSave = false)}>Abbrechen</button>
-			</div>
-		</div>
-	{/if}
-
 	<!--
 		One row, used for both lists. A snippet rather than a component: it
 		closes over the handlers above, and a component would mean passing five
@@ -197,37 +168,62 @@
 	{#snippet campRow(camp: CampSummary)}
 		<div class="ec-row">
 			<span class="ec-avatar">{initials(camp.name)}</span>
-			<span class="min-w-0 flex-1">
-				<span class="ec-row__title">{camp.name}</span>
-				<span class="ec-row__sub">
-					{formatSpan(camp.startDate, camp.endDate)}{camp.place ? ` · ${camp.place}` : ''}
-					{#if camp.purgedAt}
-						· <span class="text-ec-warning">Personendaten nach 90 Tagen entfernt</span>
-					{/if}
+			{#if renaming === camp.id}
+				<span class="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+					<label class="block">
+						<span class="ec-label">Name</span>
+						<input
+							class="ec-field"
+							bind:value={draftName}
+							maxlength="120"
+							placeholder="Sommerlager"
+						/>
+					</label>
+					<label class="block">
+						<span class="ec-label">Ort (optional)</span>
+						<input class="ec-field" bind:value={draftPlace} maxlength="120" placeholder="Flims" />
+					</label>
 				</span>
-			</span>
-			<span class="flex flex-wrap gap-1">
-				<button
-					class="ec-btn ec-btn--primary"
-					disabled={busy === camp.id}
-					onclick={() => open(camp)}
-				>
-					Öffnen
-				</button>
-				{#if hasPlan}
+				<span class="flex flex-wrap gap-1">
+					<button
+						class="ec-btn ec-btn--success"
+						disabled={busy === camp.id}
+						onclick={() => saveRename(camp)}
+					>
+						{busy === camp.id ? 'Speichern …' : 'Speichern'}
+					</button>
+					<button class="ec-btn ec-btn--text" onclick={() => (renaming = null)}>Abbrechen</button>
+				</span>
+			{:else}
+				<span class="min-w-0 flex-1">
+					<span class="ec-row__title">{camp.name}</span>
+					<span class="ec-row__sub">
+						{formatSpan(camp.startDate, camp.endDate)}{camp.place ? ` · ${camp.place}` : ''}
+						{#if camp.purgedAt}
+							· <span class="text-ec-warning">Personendaten nach 90 Tagen entfernt</span>
+						{/if}
+					</span>
+				</span>
+				<span class="flex flex-wrap gap-1">
+					<button
+						class="ec-btn ec-btn--primary"
+						disabled={busy === camp.id}
+						onclick={() => open(camp)}
+					>
+						Öffnen
+					</button>
 					<button
 						class="ec-btn ec-btn--outlined"
 						disabled={busy === camp.id}
-						onclick={() => overwrite(camp)}
-						title="Den aktuellen Stand in dieses Lager speichern">Überschreiben</button
+						onclick={() => startRename(camp)}>Umbenennen</button
 					>
-				{/if}
-				<button
-					class="ec-btn ec-btn--text text-ec-error"
-					disabled={busy === camp.id}
-					onclick={() => remove(camp)}>Löschen</button
-				>
-			</span>
+					<button
+						class="ec-btn ec-btn--text text-ec-error"
+						disabled={busy === camp.id}
+						onclick={() => remove(camp)}>Löschen</button
+					>
+				</span>
+			{/if}
 		</div>
 	{/snippet}
 
@@ -270,7 +266,7 @@
 	{/if}
 
 	<p class="mt-4 text-xs text-white/60">
-		Gespeichert werden Programm, Rahmen und Menüplan. Allergieangaben sind pseudonymisiert und
-		werden 90 Tage nach Lagerende automatisch entfernt.
+		Jede Änderung wird automatisch gespeichert — Programm, Rahmen und Menüplan. Allergieangaben sind
+		pseudonymisiert und werden 90 Tage nach Lagerende automatisch entfernt.
 	</p>
 </div>

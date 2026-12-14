@@ -51,6 +51,6 @@ export async function seedCamp(page: Page): Promise<void> {
  */
 export async function requestPasswordReset(page: Page, email: string): Promise<void> {
 	await page.goto('/passwort-vergessen');
-	await page.getByPlaceholder('du@verein.ch').fill(email);
+	await page.getByLabel('E-Mail *', { exact: true }).fill(email);
 	await page.getByRole('button', { name: /Link schicken/i }).click();
 }

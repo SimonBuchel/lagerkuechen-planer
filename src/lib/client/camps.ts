@@ -77,3 +77,14 @@ export function updateCamp(
 export function deleteCamp(id: string): Promise<ApiResult<{ deleted: boolean }>> {
 	return request(`/api/camps/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
+
+/** Changes only the name and place, leaving the saved state alone. */
+export function renameCamp(
+	id: string,
+	label: { name: string; place: string | null }
+): Promise<ApiResult<{ camp: CampSummary }>> {
+	return request(`/api/camps/${encodeURIComponent(id)}`, {
+		method: 'PATCH',
+		body: JSON.stringify(label)
+	});
+}

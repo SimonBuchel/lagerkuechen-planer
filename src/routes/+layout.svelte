@@ -15,6 +15,12 @@
 		savePlan,
 		saveProgram
 	} from '$lib/storage/persist';
+	import {
+		retryAutosave,
+		saveState,
+		startAutosave,
+		syncOpenCamp
+	} from '$lib/client/autosave.svelte';
 	import { loadCustomRecipes } from '$lib/recipes/storage';
 	import { LOCALES } from '$lib/i18n';
 	import { locale, setLocale, tr } from '$lib/i18n/locale.svelte';
@@ -26,6 +32,15 @@
 	// PDF had to be imported again.
 	const CONTEXT_KEY = 'camp-context';
 	let hydrated = $state(false);
+
+	/**
+	 * Saving to the server is only on once the browser's copy and the
+	 * server's have been reconciled — otherwise the first thing the autosave
+	 * would do is push a stale local camp over a newer stored one.
+	 */
+	let reconciled = $state(false);
+
+	const canSave = $derived(Boolean(data.email) && data.databaseConfigured);
 
 	onMount(() => {
 		// Stored data is untrusted: it may come from an older version, another tab
@@ -43,10 +58,26 @@
 			const identity = readCampIdentity();
 			session.campId = identity.id;
 			session.campName = identity.name;
+			session.campPlace = identity.place;
 		}
 
 		hydrated = true;
+
+		// Fetch the server's copy of the open camp before the autosave starts
+		// writing. If it cannot be fetched — offline, or signed out — the
+		// browser's copy simply stays, and the next change pushes it up.
+		const open = session.campId;
+		if (open && canSave) {
+			void syncOpenCamp(open).finally(() => (reconciled = true));
+		} else {
+			reconciled = true;
+		}
 	});
+
+	// Called during init, not from an effect: the watcher sets up its own
+	// effects, and nesting them under one that re-runs would tear them down
+	// and lose the pending write with them.
+	startAutosave(() => hydrated && reconciled && canSave);
 
 	$effect(() => {
 		if (!hydrated) return;
@@ -160,6 +191,26 @@
 						<span class="hidden md:inline">{tr(l.key)}</span>
 					</a>
 				{/each}
+
+				<!-- Saving happens by itself now, so the only thing worth a
+				     pixel is when it has not happened: a quiet word while a
+				     write is out, a red one that can be retried when it fails. -->
+				{#if saveState.status === 'error'}
+					<button
+						type="button"
+						onclick={retryAutosave}
+						class="shrink-0 rounded px-2 py-1 text-xs font-medium text-ec-warning hover:bg-white/10"
+						title={saveState.error ?? ''}
+					>
+						Nicht gespeichert · nochmals
+					</button>
+				{:else if saveState.status === 'saving' || saveState.status === 'pending'}
+					<span class="shrink-0 px-2 text-xs text-white/60">Speichert …</span>
+				{:else if saveState.status === 'local'}
+					<span class="shrink-0 px-2 text-xs text-white/60" title="Nur in diesem Browser">
+						Lokal
+					</span>
+				{/if}
 			{/if}
 
 			<span class="flex-1"></span>

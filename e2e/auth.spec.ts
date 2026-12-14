@@ -108,7 +108,7 @@ test('Die Anmeldeseite bietet keinen Login-Link mehr an', async ({ page }) => {
 
 test('Registrieren prüft Länge und Wiederholung, bevor etwas gesendet wird', async ({ page }) => {
 	await page.goto('/registrieren');
-	await page.getByPlaceholder('du@verein.ch').fill('neu@beispiel.ch');
+	await page.getByLabel('E-Mail *', { exact: true }).fill('neu@beispiel.ch');
 	await page.getByLabel('Passwort *', { exact: true }).fill('kurz');
 	await expect(page.getByRole('button', { name: /Konto erstellen/ })).toBeDisabled();
 

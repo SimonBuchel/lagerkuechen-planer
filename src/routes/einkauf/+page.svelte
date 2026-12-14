@@ -3,6 +3,7 @@
 	import { ensurePlan, session } from '$lib/stores/session.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { isStringArray, readJson, removeKey, writeJson } from '$lib/storage/local';
+	import { markCampDirty } from '$lib/client/autosave.svelte';
 	import { buildShoppingList } from '$lib/shopping/aggregate';
 	import { byStoreCategory, byUsageDay, itemCount, itemKey } from '$lib/shopping/views';
 	import { STORE_LABELS } from '$lib/shopping/types';
@@ -78,8 +79,11 @@
 		for (const key of readJson(STORAGE_KEY, isStringArray) ?? []) checked.add(key);
 	});
 
+	// The ticks live outside the session store, so the autosave cannot see
+	// them change. Saying so is what gets them onto the server with the rest.
 	function persistChecks() {
 		writeJson(STORAGE_KEY, [...checked]);
+		markCampDirty();
 	}
 
 	function toggle(key: string) {
@@ -91,6 +95,7 @@
 	function clearChecks() {
 		checked.clear();
 		removeKey(STORAGE_KEY);
+		markCampDirty();
 	}
 
 	const checkedCount = $derived.by(() => {

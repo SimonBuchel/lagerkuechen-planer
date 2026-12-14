@@ -10,6 +10,8 @@ export const load: LayoutServerLoad = ({ cookies }) => ({
 	authConfigured: isConfigured.auth,
 	/** The signed-in address, so the navbar can show the camp list and real initials. */
 	email: sessionEmail(cookies),
+	/** Whether camps can be stored at all — the autosave stays off without it. */
+	databaseConfigured: isConfigured.database,
 	aiConfigured: isConfigured.ai,
 	ecampImport: isConfigured.ecamp,
 	/** True once eCamp has issued a client id, so the OAuth button can appear. */

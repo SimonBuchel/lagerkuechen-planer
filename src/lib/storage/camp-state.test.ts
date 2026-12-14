@@ -3,6 +3,7 @@ import {
 	CAMP_STATE_VERSION,
 	STATE_LIMITS,
 	isIsoDate,
+	readCampLabel,
 	readCampMeta,
 	sanitizeCampState
 } from './camp-state';
@@ -123,5 +124,30 @@ describe('readCampMeta', () => {
 	it('refuses a payload that is not an object at all', () => {
 		expect(readCampMeta(null).ok).toBe(false);
 		expect(readCampMeta('Lager').ok).toBe(false);
+	});
+});
+
+describe('readCampLabel', () => {
+	it('accepts a name on its own, with no dates and no state', () => {
+		expect(readCampLabel({ name: '  Sommerlager  ' })).toEqual({
+			ok: true,
+			value: { name: 'Sommerlager', place: null }
+		});
+	});
+
+	it('keeps the place when there is one', () => {
+		expect(readCampLabel({ name: 'Sola', place: 'Flims' })).toEqual({
+			ok: true,
+			value: { name: 'Sola', place: 'Flims' }
+		});
+	});
+
+	it('refuses a camp with no name', () => {
+		expect(readCampLabel({ name: '   ' }).ok).toBe(false);
+	});
+
+	it('caps both fields rather than refusing them', () => {
+		const result = readCampLabel({ name: 'n'.repeat(500), place: 'p'.repeat(500) });
+		expect(result.ok && result.value.name.length).toBe(STATE_LIMITS.nameLength);
 	});
 });

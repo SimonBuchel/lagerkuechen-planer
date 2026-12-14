@@ -61,7 +61,6 @@
 					type="email"
 					name="email"
 					bind:value={email}
-					placeholder="du@verein.ch"
 					autocomplete="username"
 					required
 					disabled={busy}

@@ -156,6 +156,33 @@ export async function updateCamp(
 	return { ok: true, value: toSummary(row) };
 }
 
+/**
+ * Changes a camp's name and place, leaving its state untouched.
+ *
+ * Separate from {@link updateCamp} because a rename must not restart the
+ * retention clock or rewrite the state document: the person fixing a typo is
+ * not the person who planned the camp, and the two should not be able to
+ * overwrite each other by accident.
+ */
+export async function renameCamp(
+	accountId: string,
+	id: string,
+	label: { name: string; place: string | null }
+): Promise<CampResult<CampSummary>> {
+	const sql = db();
+	if (!sql) return { ok: false, error: 'no-database' };
+	const rows = await sql<CampRow[]>`
+		UPDATE camps
+		SET name = ${label.name}, place = ${label.place}, updated_at = now()
+		WHERE id = ${id} AND account_id = ${accountId}
+		RETURNING id, name, place, to_char(start_date, 'YYYY-MM-DD') AS start_date,
+		          to_char(end_date, 'YYYY-MM-DD') AS end_date, updated_at, purged_at
+	`;
+	const row = rows[0];
+	if (!row) return { ok: false, error: 'not-found' };
+	return { ok: true, value: toSummary(row) };
+}
+
 /** Deletes a camp. Cascades to its persons, allergies and consents. */
 export async function deleteCamp(accountId: string, id: string): Promise<CampResult<null>> {
 	const sql = db();
