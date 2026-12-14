@@ -1,64 +1,67 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { config, isConfigured } from '$lib/server/env';
-import { signMagicToken } from '$lib/auth/token';
-import { sendMagicLink } from '$lib/server/mail';
-import { createLoginChallenge } from '$lib/server/accounts';
+import { isConfigured } from '$lib/server/env';
 import { clientKey, RateLimiter } from '$lib/server/ratelimit';
-import { sessionEmail } from '$lib/server/session';
-
-const LINK_TTL_SECONDS = 15 * 60;
+import { sessionEmail, startSession } from '$lib/server/session';
+import { signInWithPassword } from '$lib/server/credentials';
+import { EMAIL_PATTERN } from '$lib/auth/email';
 
 /**
- * Sending a login link e-mails a third party, so the limit is tight: five an
- * hour from one address is well past anyone who mislaid the first mail, and
- * it stops the form being used to deliver mail to someone else.
+ * Password attempts mail nobody, so this is the limit that matters against
+ * guessing. Ten a quarter-hour leaves room for somebody who keeps mistyping
+ * and no room for working through a list.
  */
-const limiter = new RateLimiter({ limit: 5, windowMs: 60 * 60_000 });
+const limiter = new RateLimiter({ limit: 10, windowMs: 15 * 60_000 });
 
-/** Why a sign-in attempt failed, in words that do not confirm an address. */
-const LINK_ERRORS: Record<string, string> = {
-	link: 'Dieser Login-Link ist ungültig. Fordere unten einen neuen an.',
-	benutzt: 'Dieser Login-Link wurde bereits verwendet. Fordere einen neuen an.',
-	abgelaufen: 'Dieser Login-Link ist abgelaufen. Fordere einen neuen an.'
+/** Why an attempt failed, in words that do not confirm an address. */
+const ERRORS: Record<string, string> = {
+	google: 'Die Anmeldung mit Google hat nicht geklappt. Versuch es nochmals.',
+	'google-aus': 'Anmeldung mit Google ist auf diesem Server nicht eingerichtet.',
+	'google-abgelaufen': 'Die Anmeldung mit Google hat zu lange gedauert. Nochmals versuchen.',
+	'google-unbestaetigt':
+		'Diese Google-Adresse ist bei Google nicht bestätigt. Bestätige sie dort zuerst.',
+	link: 'Dieser Link ist ungültig. Fordere unten einen neuen an.',
+	abgelaufen: 'Dieser Link ist abgelaufen. Fordere einen neuen an.',
+	benutzt: 'Dieser Link wurde bereits verwendet. Fordere einen neuen an.'
 };
 
 export const load: PageServerLoad = ({ cookies, url }) => {
-	// Already signed in: there is nothing to do on this page.
 	if (sessionEmail(cookies)) redirect(303, '/meine-lager');
 	return {
+		ready: isConfigured.auth && isConfigured.database,
 		authConfigured: isConfigured.auth,
-		linkError: LINK_ERRORS[url.searchParams.get('fehler') ?? ''] ?? null
+		/** The Google button is not rendered at all without a client. */
+		googleConfigured: isConfigured.google,
+		error: ERRORS[url.searchParams.get('fehler') ?? ''] ?? null,
+		/** Set after registering or resetting, so the page can say "now sign in". */
+		hinweis: url.searchParams.get('hinweis')
 	};
 };
 
 export const actions: Actions = {
-	default: async ({ request, getClientAddress }) => {
+	default: async ({ request, getClientAddress, cookies }) => {
 		const form = await request.formData();
 		const email = String(form.get('email') ?? '').trim();
-		if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-			return fail(400, { error: 'Bitte eine gültige E-Mail-Adresse eingeben.' });
+		const password = String(form.get('passwort') ?? '');
+
+		if (!EMAIL_PATTERN.test(email) || password.length === 0) {
+			return fail(400, { error: 'Bitte E-Mail und Passwort eingeben.', email });
 		}
-		if (!isConfigured.auth) {
-			return fail(503, { error: 'Login ist noch nicht konfiguriert (AUTH_SECRET fehlt).', email });
+		if (!isConfigured.auth || !isConfigured.database) {
+			return fail(503, { error: 'Die Anmeldung ist auf diesem Server noch nicht bereit.', email });
 		}
 		if (!limiter.check(clientKey(request, getClientAddress)).allowed) {
-			return fail(429, { error: 'Zu viele Login-Versuche. Bitte in einer Stunde erneut.', email });
+			return fail(429, { error: 'Zu viele Versuche. Bitte in 15 Minuten erneut.', email });
 		}
 
-		// Recorded first, so the link can be spent exactly once. Without a
-		// database there is no row and the link stays valid for its 15 minutes.
-		const challengeId = await createLoginChallenge(email, LINK_TTL_SECONDS);
-		const token = signMagicToken(
-			email,
-			config.authSecret,
-			LINK_TTL_SECONDS,
-			new Date(),
-			challengeId ?? undefined
-		);
-		const link = `${config.baseUrl}/auth/verify?token=${encodeURIComponent(token)}`;
-		const res = await sendMagicLink(email, link);
-		// In dev (no mail key) the link is logged server-side; never leak it to the client.
-		return { sent: true, delivered: res.sent };
+		const result = await signInWithPassword(email, password);
+		if (!result.ok) {
+			// One message for "no such account" and for "wrong password". The
+			// difference between them is a way to find out who has signed up.
+			return fail(400, { error: 'E-Mail oder Passwort stimmt nicht.', email });
+		}
+
+		startSession(cookies, result.account.email);
+		redirect(303, '/meine-lager');
 	}
 };

@@ -130,7 +130,7 @@
 	<header class="bg-ec-navbar text-white">
 		<nav class="mx-auto flex h-14 max-w-[1400px] items-stretch px-0">
 			<a
-				href={resolve('/')}
+				href={data.email ? resolve('/meine-lager') : resolve('/login')}
 				class="flex shrink-0 items-center gap-2 px-4 text-[15px] font-semibold hover:bg-white/10"
 			>
 				<span aria-hidden="true">🍲</span>
@@ -164,13 +164,19 @@
 
 			<span class="flex-1"></span>
 
-			<a
-				href={resolve('/rezepte')}
-				aria-current={page.url.pathname === '/rezepte' ? 'page' : undefined}
-				class="hidden shrink-0 items-center px-3 text-sm sm:flex
-					{page.url.pathname === '/rezepte' ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}"
-				>{tr('nav.rezepte')}</a
-			>
+			<!-- Every app link is hidden while signed out. The gate in
+			     hooks.server.ts would bounce them to /login anyway, and a bar
+			     full of links that all go to the same sign-in page is worse
+			     than a bar with none. -->
+			{#if data.email}
+				<a
+					href={resolve('/rezepte')}
+					aria-current={page.url.pathname === '/rezepte' ? 'page' : undefined}
+					class="hidden shrink-0 items-center px-3 text-sm sm:flex
+						{page.url.pathname === '/rezepte' ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}"
+					>{tr('nav.rezepte')}</a
+				>
+			{/if}
 
 			<span class="flex items-center gap-0.5 px-2">
 				{#each LOCALES as l (l.code)}
@@ -195,7 +201,7 @@
 				</a>
 			{/if}
 
-			{#if data.authConfigured}
+			{#if data.email}
 				<a
 					href={resolve('/konto')}
 					aria-current={page.url.pathname === '/konto' ? 'page' : undefined}
@@ -204,6 +210,13 @@
 				>
 					<span class="ec-avatar">{avatar}</span>
 					<span class="hidden text-sm lg:inline">{tr('nav.konto')}</span>
+				</a>
+			{:else if data.authConfigured && page.url.pathname !== '/login'}
+				<a
+					href={resolve('/login')}
+					class="flex shrink-0 items-center px-3 text-sm hover:bg-white/10"
+				>
+					Anmelden
 				</a>
 			{/if}
 		</nav>

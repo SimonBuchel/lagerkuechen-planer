@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { seedCamp } from './helpers';
+import { seedCamp, signIn } from './helpers';
 
 /**
  * The path a leader actually walks: a programme comes in, a menu comes out,
@@ -9,6 +9,12 @@ import { seedCamp } from './helpers';
  * appeared. A menu page that renders with every slot empty is a broken app
  * that passes a "does it render" test.
  */
+
+// Every page below is behind the sign-in gate, so each test starts with a
+// real, signed session cookie. The gate itself is tested in auth.spec.ts.
+test.beforeEach(async ({ context }) => {
+	await signIn(context);
+});
 
 test('Programm importieren ergibt einen Menüplan', async ({ page }) => {
 	await seedCamp(page);

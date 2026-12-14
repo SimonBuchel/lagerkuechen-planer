@@ -56,7 +56,10 @@ export const config = {
 	/** OIDC issuer of the eCamp Keycloak realm. */
 	ecampIssuer: env.ECAMP_OAUTH_ISSUER ?? 'https://app.ecamp3.ch/keycloak/realms/ecamp',
 	/** The client id eCamp registered for this app. Empty until they issue one. */
-	ecampClientId: env.ECAMP_OAUTH_CLIENT_ID ?? ''
+	ecampClientId: env.ECAMP_OAUTH_CLIENT_ID ?? '',
+	/** Google OAuth client, from the Google Cloud console. */
+	googleClientId: env.GOOGLE_CLIENT_ID ?? '',
+	googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? ''
 };
 
 /**
@@ -84,5 +87,10 @@ export const isConfigured = {
 	ai: config.anthropicApiKey.length > 0,
 	ecamp: config.ecampDirectImport === '1',
 	/** OAuth needs both the feature flag and a client id from eCamp. */
-	ecampOauth: config.ecampDirectImport === '1' && config.ecampClientId.length > 0
+	ecampOauth: config.ecampDirectImport === '1' && config.ecampClientId.length > 0,
+	/**
+	 * "Sign in with Google" needs both halves of the client. Without them the
+	 * button is not rendered at all, rather than rendered and broken.
+	 */
+	google: config.googleClientId.length > 0 && config.googleClientSecret.length > 0
 };

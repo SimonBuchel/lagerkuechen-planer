@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { signIn } from './helpers';
 
 /**
  * Every page renders, and renders readably.
@@ -9,18 +10,24 @@ import { expect, test } from '@playwright/test';
  * build was clean. Only looking at the page showed it.
  */
 
+// "/" is deliberately absent: signed out it redirects to /login, so there is
+// no page of its own left to render. The redirect has its own test below.
 const PAGES = [
-	{ path: '/', heading: 'Lagerküchen-Planer' },
-	{ path: '/import', heading: /Programm importieren/ },
-	{ path: '/rezepte', heading: /Rezept-Bibliothek/ },
-	{ path: '/login', heading: /Anmelden/ },
-	{ path: '/agb', heading: /Nutzungsbedingungen/ },
-	{ path: '/datenschutz', heading: /Datenschutz/ },
-	{ path: '/impressum', heading: /Impressum/ }
+	// `account: false` are the pages reachable without signing in. "/" is not
+	// among them: signed out it redirects to /login, which has its own test.
+	{ path: '/import', heading: /Programm importieren/, account: true },
+	{ path: '/rezepte', heading: /Rezept-Bibliothek/, account: true },
+	{ path: '/login', heading: /Anmelden/, account: false },
+	{ path: '/registrieren', heading: /Konto erstellen/, account: false },
+	{ path: '/passwort-vergessen', heading: /Passwort vergessen/, account: false },
+	{ path: '/agb', heading: /Nutzungsbedingungen/, account: false },
+	{ path: '/datenschutz', heading: /Datenschutz/, account: false },
+	{ path: '/impressum', heading: /Impressum/, account: false }
 ];
 
-for (const { path, heading } of PAGES) {
-	test(`${path} rendert`, async ({ page }) => {
+for (const { path, heading, account } of PAGES) {
+	test(`${path} rendert`, async ({ page, context }) => {
+		if (account) await signIn(context);
 		const problems: string[] = [];
 		page.on('pageerror', (error) => problems.push(String(error)));
 
@@ -31,7 +38,10 @@ for (const { path, heading } of PAGES) {
 	});
 }
 
-test('kein dunkler Text auf dunklem Grund', async ({ page }) => {
+test('kein dunkler Text auf dunklem Grund', async ({ page, context }) => {
+	// Signed in, so the camp pages render instead of redirecting. /login and
+	// the legal pages render either way.
+	await signIn(context);
 	// The page background is painted on <html>, not on a wrapper. An earlier
 	// version of this check walked up only to <body> and so never found the
 	// painted background at all -- it reported zero problems on a page that
@@ -86,8 +96,22 @@ test('kein dunkler Text auf dunklem Grund', async ({ page }) => {
 	}
 });
 
+test('Die Startseite ist ohne Anmeldung zu', async ({ page }) => {
+	// The planner organises somebody's camp. A stranger has nothing to read
+	// here, and a landing page would be one more surface making the same
+	// claims; the sign-in page is the whole front door.
+	await page.goto('/');
+	await expect(page).toHaveURL(/\/login$/);
+	await expect(page.getByRole('heading', { name: 'Anmelden', level: 1 })).toBeVisible();
+});
+
+test('Auch das Dashboard ist ohne Anmeldung zu', async ({ page }) => {
+	await page.goto('/meine-lager');
+	await expect(page).toHaveURL(/\/login/);
+});
+
 test('Sicherheits-Header sind gesetzt', async ({ page }) => {
-	const response = await page.goto('/');
+	const response = await page.goto('/login');
 	const headers = response?.headers() ?? {};
 	expect(headers['x-content-type-options']).toBe('nosniff');
 	expect(headers['referrer-policy']).toBeTruthy();

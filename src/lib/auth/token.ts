@@ -1,5 +1,5 @@
 /**
- * Magic-link token logic (Phase 5, Kapitel 9: Magic-Link-Auth).
+ * Signed, expiring tokens: the session cookie and the password-reset link.
  *
  * A token is `base64url(payload).base64url(hmac)`, where the HMAC-SHA256 over
  * the payload is keyed by a server secret. Pure and unit-testable; the actual
@@ -23,7 +23,20 @@ export interface MagicPayload {
 	 * and is not meant to be single-use.
 	 */
 	cid?: string;
+	/**
+	 * What the token is for.
+	 *
+	 * Without it, the two kinds are byte-identical, and a password-reset link
+	 * mailed to an address could be pasted straight into the session cookie --
+	 * which would turn "I can read this inbox" into a permanent session
+	 * without ever setting a password. Absent means `session`, so tokens
+	 * issued before this field existed keep working.
+	 */
+	pur?: TokenPurpose;
 }
+
+/** A session cookie, or a one-time link that lets somebody set a password. */
+export type TokenPurpose = 'session' | 'reset';
 
 function b64urlEncode(buf: Buffer): string {
 	return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -48,13 +61,15 @@ export function signMagicToken(
 	secret: string,
 	ttlSeconds = 15 * 60,
 	now: Date = new Date(),
-	challengeId?: string
+	challengeId?: string,
+	purpose: TokenPurpose = 'session'
 ): string {
 	if (!secret) throw new Error('missing token secret');
 	const payload: MagicPayload = {
 		email: email.trim().toLowerCase(),
 		exp: Math.floor(now.getTime() / 1000) + ttlSeconds,
-		...(challengeId ? { cid: challengeId } : {})
+		...(challengeId ? { cid: challengeId } : {}),
+		...(purpose === 'session' ? {} : { pur: purpose })
 	};
 	const payloadB64 = b64urlEncode(Buffer.from(JSON.stringify(payload), 'utf8'));
 	return `${payloadB64}.${sign(payloadB64, secret)}`;
@@ -62,21 +77,27 @@ export function signMagicToken(
 
 export type VerifyResult =
 	| { valid: true; email: string; challengeId?: string }
-	| { valid: false; reason: 'malformed' | 'bad-signature' | 'expired' };
+	| { valid: false; reason: 'malformed' | 'bad-signature' | 'expired' | 'wrong-purpose' };
 
-/** Verifies a magic-link token: signature (timing-safe) then expiry. */
+/**
+ * Verifies a token: signature (timing-safe), then purpose, then expiry.
+ *
+ * @param expected what the token has to be for. A caller that omits it gets
+ *   `session`, so a reset link can never be read as a session by accident.
+ */
 export function verifyMagicToken(
 	token: string,
 	secret: string,
-	now: Date = new Date()
+	now: Date = new Date(),
+	expected: TokenPurpose = 'session'
 ): VerifyResult {
 	const parts = token.split('.');
 	if (parts.length !== 2) return { valid: false, reason: 'malformed' };
 	const [payloadB64, sigB64] = parts;
 
-	const expected = sign(payloadB64, secret);
+	const expectedSignature = sign(payloadB64, secret);
 	const a = Buffer.from(sigB64);
-	const b = Buffer.from(expected);
+	const b = Buffer.from(expectedSignature);
 	if (a.length !== b.length || !timingSafeEqual(a, b)) {
 		return { valid: false, reason: 'bad-signature' };
 	}
@@ -96,5 +117,8 @@ export function verifyMagicToken(
 	if (payload.cid !== undefined && typeof payload.cid !== 'string') {
 		return { valid: false, reason: 'malformed' };
 	}
+	const purpose = payload.pur ?? 'session';
+	if (purpose !== 'session' && purpose !== 'reset') return { valid: false, reason: 'malformed' };
+	if (purpose !== expected) return { valid: false, reason: 'wrong-purpose' };
 	return { valid: true, email: payload.email, challengeId: payload.cid };
 }

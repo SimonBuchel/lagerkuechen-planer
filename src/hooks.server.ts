@@ -9,7 +9,9 @@
  * Everything below is what CSP does not cover.
  */
 
-import type { Handle } from '@sveltejs/kit';
+import { redirect, type Handle } from '@sveltejs/kit';
+import { isConfigured } from '$lib/server/env';
+import { sessionEmail } from '$lib/server/session';
 
 /** One year, the minimum for HSTS preload eligibility. */
 const HSTS_MAX_AGE = 31_536_000;
@@ -69,8 +71,58 @@ export function negotiateLocale(header: string | null): string {
 	return LOCALES[0];
 }
 
+/**
+ * The paths reachable without signing in.
+ *
+ * An allowlist rather than a list of protected routes: a new page is private
+ * by default, and forgetting to guard one is no longer a way to leak it. The
+ * legal pages have to stay open because the law requires them to be reachable
+ * without an account, and /login would otherwise link to pages it bounces
+ * people away from.
+ */
+const PUBLIC_PATHS = new Set([
+	'/login',
+	'/registrieren',
+	'/passwort-vergessen',
+	'/passwort-neu',
+	'/agb',
+	'/datenschutz',
+	'/impressum',
+	'/api/health'
+]);
+
+/** Prefixes that are public: the sign-in callbacks and webhooks. */
+const PUBLIC_PREFIXES = ['/auth/', '/api/webhooks/', '/api/cron/'];
+
+/**
+ * Whether a path may be seen without an account.
+ *
+ * "/" is not public, but it is not protected here either -- its own load
+ * function decides between the camp list and the sign-in page, and it needs
+ * to keep doing that so a deployment without AUTH_SECRET still shows
+ * something rather than bouncing in a loop.
+ */
+export function isPublicPath(pathname: string): boolean {
+	if (pathname === '/') return true;
+	if (PUBLIC_PATHS.has(pathname)) return true;
+	return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.locale = negotiateLocale(event.request.headers.get('accept-language'));
+
+	// The gate. Only closed once sign-in actually works: without AUTH_SECRET
+	// nobody can authenticate, and redirecting would lock out every visitor,
+	// the operator trying to fix it included.
+	if (isConfigured.auth && !isPublicPath(event.url.pathname) && !sessionEmail(event.cookies)) {
+		if (event.url.pathname.startsWith('/api/')) {
+			return new Response(JSON.stringify({ error: 'nicht angemeldet' }), {
+				status: 401,
+				headers: { 'content-type': 'application/json' }
+			});
+		}
+		redirect(303, '/login');
+	}
 
 	const response = await resolve(event);
 

@@ -94,3 +94,22 @@ CREATE TABLE IF NOT EXISTS login_challenges (
 
 -- Abgelaufene Links aufräumen (der Cleanup-Cron ruft das auf).
 CREATE INDEX IF NOT EXISTS idx_login_challenges_expiry ON login_challenges(expires_at);
+
+-- ---------------------------------------------------------------------------
+-- Phase 5c: Passwort-Anmeldung und Google
+-- ---------------------------------------------------------------------------
+
+-- Passwort-Hash (scrypt, Parameter stecken im Wert selbst).
+-- NULL bedeutet: dieses Konto meldet sich per Login-Link oder Google an.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS password_hash text;
+
+-- Wann die Adresse bestaetigt wurde. Ein per Google oder Login-Link
+-- angelegtes Konto ist sofort bestaetigt; eines mit Passwort erst, wenn der
+-- Bestaetigungslink geklickt wurde.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS email_verified_at timestamptz;
+
+-- Googles stabile Nutzer-Id ("sub"). Nicht die Adresse: die kann wechseln,
+-- die sub nicht.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS google_sub text;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_google_sub
+	ON accounts(google_sub) WHERE google_sub IS NOT NULL;

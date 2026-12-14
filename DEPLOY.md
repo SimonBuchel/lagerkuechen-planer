@@ -164,3 +164,48 @@ curl -H "Authorization: Bearer <dein-secret>" https://<deine-domain>/api/cron/cl
 
 Eine Löschfrist, die davon abhängt, dass jemand die App öffnet, ist keine
 Frist.
+
+## Anmeldung: E-Mail + Passwort und Google
+
+Seit dem 14.12.2026 ist die Anmeldung wie bei eCamp aufgebaut: E-Mail und
+Passwort, daneben «Mit Google anmelden». Den Login-Link gibt es nicht mehr als
+Anmeldeweg — er lebt nur noch als Passwort-Reset weiter.
+
+**Wichtig:** Das Schema hat drei neue Spalten. `npm run db:setup` nochmals
+laufen lassen; es ist wiederholbar und löscht nichts.
+
+### Ohne Datenbank geht gar nichts mehr
+
+Passwörter brauchen einen Ort für den Hash. Ohne `DATABASE_URL` sagt die
+Anmeldeseite das offen und lässt niemanden herein. Zuvor sprang die App auf
+den Login-Link zurück; das geht jetzt nicht mehr.
+
+### «Mit Google anmelden» einrichten
+
+Der Knopf wird nur gezeigt, wenn beide Hälften gesetzt sind — sonst erscheint
+er gar nicht, statt zu erscheinen und nicht zu funktionieren.
+
+1. In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt
+   wählen, dann **APIs & Dienste → Anmeldedaten → OAuth-Client-ID erstellen**.
+2. Typ **Webanwendung**.
+3. Als **autorisierte Weiterleitungs-URI** exakt eintragen:
+   `https://DEINE-DOMAIN/auth/google/callback`
+   Muss zeichengenau stimmen, sonst weist Google die Anmeldung ab.
+4. Client-ID und Client-Geheimnis bei Vercel setzen:
+
+| Variable | Wert |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | `….apps.googleusercontent.com` |
+| `GOOGLE_CLIENT_SECRET` | das Geheimnis aus der Konsole |
+
+Angefragt wird nur `openid email`. Name, Bild und Kontakte gehen die App
+nichts an, und Kapitel 8 speichert ohnehin keine Klarnamen.
+
+### Warum kein Code von eCamp übernommen wurde
+
+eCamp3 steht unter **AGPL-3.0**. Paragraf 13 greift ausdrücklich bei Software,
+die über ein Netzwerk benutzt wird: Wer AGPL-Code übernimmt, muss das ganze
+Werk unter AGPL stellen und jedem Nutzer den Quelltext anbieten. Für eine App
+mit Stripe-Abo wäre das eine weitreichende Entscheidung. Übernommen wurden
+darum nur Aufbau und Verhalten der Seiten; jede Zeile Code ist selbst
+geschrieben.

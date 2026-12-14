@@ -29,7 +29,10 @@ dürfen:
 
 ## Stack (Kapitel 9)
 
-SvelteKit + TypeScript strict · PostgreSQL (EU) · Magic-Link-Auth ·
+SvelteKit + TypeScript strict · PostgreSQL (EU) · E-Mail + Passwort (scrypt)
+und «Mit Google anmelden», wie bei eCamp — Magic-Link-Auth wurde auf Wunsch
+des Nutzers am 14.12.2026 ersetzt; der Link überlebt nur noch als
+Passwort-Reset ·
 `pdfjs-dist` serverseitig zum Lesen · Typst zum Schreiben · Vercel/Fly.io
 (EU/CH) · Stripe inkl. TWINT + QR-Rechnung · Resend · Vitest + Playwright.
 

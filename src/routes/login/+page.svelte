@@ -1,67 +1,154 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
-	let { data, form } = $props();
+	import { resolve } from '$app/paths';
+	import AuthCard from '$lib/components/AuthCard.svelte';
+	import GoogleButton from '$lib/components/GoogleButton.svelte';
+	import type { ActionData, PageData } from './$types';
+
+	let { data, form }: { data: PageData; form: ActionData } = $props();
+
+	// untrack: the initial value only, not a subscription to `form`.
+	let email = $state(untrack(() => (form && 'email' in form ? String(form.email ?? '') : '')));
+	let password = $state('');
+	let busy = $state(false);
+
+	const error = $derived(form?.error ?? data.error);
+
+	const HINTS: Record<string, string> = {
+		registriert: 'Konto erstellt. Melde dich jetzt an.',
+		'passwort-neu': 'Passwort geändert. Melde dich mit dem neuen an.'
+	};
+	const hint = $derived(data.hinweis ? (HINTS[data.hinweis] ?? null) : null);
+
+	function submitting() {
+		busy = true;
+		return async ({ update }: { update: () => Promise<void> }) => {
+			await update();
+			busy = false;
+			// Never leave a password sitting in the DOM once the attempt is over.
+			password = '';
+		};
+	}
 </script>
 
-<svelte:head><title>Anmelden – Lagerküchen-Planer</title></svelte:head>
+<svelte:head>
+	<title>Anmelden · Lagerküchen-Planer</title>
+	<meta name="robots" content="noindex" />
+</svelte:head>
 
-<div class="mx-auto max-w-md px-4">
-	<div class="ec-card p-8">
-		<h1 class="text-2xl font-semibold tracking-tight text-white">Anmelden</h1>
-		<p class="mt-1 text-sm text-white/75">
-			Wir schicken dir einen Login-Link per E-Mail (Magic Link, 15 Min. gültig). Kein Passwort
-			nötig.
+<AuthCard title="Anmelden">
+	{#if hint}
+		<p class="notice notice--ok" role="status">{hint}</p>
+	{/if}
+	{#if error}
+		<p class="notice notice--error" role="alert">{error}</p>
+	{/if}
+	{#if !data.authConfigured}
+		<p class="notice notice--error">
+			Auf diesem Server ist die Anmeldung nicht eingerichtet (<code>AUTH_SECRET</code> fehlt).
 		</p>
-
-		{#if !data.authConfigured}
-			<div class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-				Hinweis: Login ist in dieser Umgebung noch nicht konfiguriert (es fehlt <code
-					>AUTH_SECRET</code
-				> und ein Mail-Key). Die Maske funktioniert, versendet aber erst mit gesetzten Env-Variablen.
-			</div>
-		{/if}
-
-		{#if data.linkError}
-			<div
-				class="mt-4 rounded-md border border-ec-error/30 bg-ec-error/10 p-3 text-sm text-ec-error"
-			>
-				{data.linkError}
-			</div>
-		{/if}
-
-		{#if form?.sent}
-			<div class="mt-6 rounded-md border border-ec-success/30 bg-ec-success/10 p-4 text-ec-success">
-				Wenn ein Konto existiert, ist der Login-Link unterwegs. Prüfe dein Postfach.
-				{#if !form.delivered}
-					<div class="mt-1 text-xs text-ec-success">
-						(Dev: der Link wurde serverseitig ins Log geschrieben, nicht versendet.)
-					</div>
-				{/if}
-			</div>
-		{:else}
-			<form method="POST" use:enhance class="mt-6 space-y-3">
-				<input
-					type="email"
-					name="email"
-					required
-					placeholder="du@verein.ch"
-					value={form && 'email' in form ? (form.email ?? '') : ''}
-					class="w-full rounded border-gray-300"
-				/>
-				{#if form?.error}<p class="text-sm text-red-600">{form.error}</p>{/if}
-				<button
-					class="w-full rounded-md bg-ec-primary px-4 py-2 font-semibold text-white hover:bg-ec-primary-dark"
-					>Login-Link senden</button
-				>
-			</form>
-		{/if}
-
-		<p class="mt-6 text-xs text-gray-400">
-			Mit der Anmeldung stimmst du der <a class="underline" href={resolve('/datenschutz')}
-				>Datenschutzerklärung</a
-			>
-			zu.
+	{:else if !data.ready}
+		<p class="notice notice--error">
+			Auf diesem Server ist noch keine Datenbank hinterlegt (<code>DATABASE_URL</code> fehlt), darum lässt
+			sich noch niemand anmelden.
 		</p>
-	</div>
-</div>
+	{/if}
+
+	<form method="POST" use:enhance={submitting}>
+		<label class="ec-field">
+			<span class="ec-label">E-Mail <abbr title="Pflichtfeld">*</abbr></span>
+			<input
+				type="email"
+				name="email"
+				bind:value={email}
+				placeholder="du@verein.ch"
+				autocomplete="username"
+				required
+				disabled={busy}
+			/>
+		</label>
+
+		<label class="ec-field">
+			<span class="ec-label">Passwort <abbr title="Pflichtfeld">*</abbr></span>
+			<input
+				type="password"
+				name="passwort"
+				bind:value={password}
+				autocomplete="current-password"
+				required
+				disabled={busy}
+			/>
+		</label>
+
+		<a class="forgot" href={resolve('/passwort-vergessen')}>Passwort vergessen?</a>
+
+		<button
+			type="submit"
+			class="ec-btn ec-btn--primary ec-btn--block"
+			disabled={busy || !email || !password}
+		>
+			{busy ? 'Einen Moment…' : 'Anmelden'}
+		</button>
+	</form>
+
+	{#if data.googleConfigured}
+		<div class="separator"><span>oder mit</span></div>
+		<GoogleButton {email} />
+		<p class="terms">
+			Mit der Anmeldung über Google akzeptierst du die
+			<a href={resolve('/agb')}>Nutzungsbedingungen</a>.
+		</p>
+	{/if}
+
+	<p class="switch">
+		Noch kein Konto?
+		<a href={resolve('/registrieren')}>Jetzt registrieren</a>
+	</p>
+</AuthCard>
+
+<style>
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.forgot {
+		margin-top: -0.5rem;
+		font-size: 0.8125rem;
+		color: #6b7280;
+	}
+
+	.separator {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin: 1.5rem 0 1rem;
+		font-size: 0.8125rem;
+		color: #6b7280;
+	}
+
+	.separator::before,
+	.separator::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: #e5e7eb;
+	}
+
+	.terms {
+		margin: 0.75rem 0 0;
+		font-size: 0.75rem;
+		line-height: 1.5;
+		text-align: center;
+		color: #6b7280;
+	}
+
+	.switch {
+		margin: 1.5rem 0 0;
+		font-size: 0.875rem;
+		text-align: center;
+		color: #4b5563;
+	}
+</style>

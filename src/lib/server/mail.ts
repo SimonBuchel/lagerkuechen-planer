@@ -12,15 +12,30 @@ export interface MailResult {
 	reason?: string;
 }
 
-/** Sends a magic-link e-mail, or logs it in dev when mail is not configured. */
-export async function sendMagicLink(to: string, link: string): Promise<MailResult> {
-	const subject = 'Dein Login-Link – Lagerküchen-Planer';
-	const html = `<p>Hallo</p><p>Hier ist dein Login-Link (15 Min. gültig):</p>
-<p><a href="${link}">Jetzt anmelden</a></p>
-<p>Wenn du das nicht angefordert hast, ignoriere diese Mail.</p>`;
+/**
+ * Sends a password-reset link, or logs it when mail is not configured.
+ *
+ * The link is escaped even though the app builds it: it carries a token that
+ * ends up inside an HTML attribute, and "we built this string ourselves" is
+ * exactly the assumption that stops being true later.
+ */
+export async function sendPasswordReset(to: string, link: string): Promise<MailResult> {
+	const subject = 'Passwort zurücksetzen – Lagerküchen-Planer';
+	const safe = link.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+	const html = `<p>Hallo</p><p>Mit diesem Link kannst du ein neues Passwort setzen (1 Stunde gültig):</p>
+<p><a href="${safe}">Neues Passwort setzen</a></p>
+<p>Wenn du das nicht angefordert hast, ignoriere diese Mail. Dein Passwort bleibt dann unverändert.</p>`;
+	return send(to, subject, html, `Passwort-Reset für ${to}: ${link}`);
+}
 
+async function send(
+	to: string,
+	subject: string,
+	html: string,
+	devNote: string
+): Promise<MailResult> {
 	if (!isConfigured.mail) {
-		console.info(`[mail] (nicht konfiguriert) Magic-Link für ${to}: ${link}`);
+		console.info(`[mail] (nicht konfiguriert) ${devNote}`);
 		return { sent: false, reason: 'not-configured' };
 	}
 
