@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { restore } from '$lib/client/camp-sync';
+	import { refreshMembers, restore } from '$lib/client/camp-sync';
 	import { loadCamp } from '$lib/client/camps';
 	import type { CampSummary } from '$lib/client/camps';
 
@@ -61,6 +61,9 @@
 			error = result.error;
 			return;
 		}
+		// Members first: restore drops a meal's responsible person when they
+		// are not on the camp, and before this call nobody is.
+		await refreshMembers(camp.id);
 		restore(result.value.camp.state, { id: camp.id, name: camp.name, place: camp.place });
 		await goto(resolve('/menu'));
 	}

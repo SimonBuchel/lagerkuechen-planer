@@ -3,7 +3,6 @@
 	import { resolve } from '$app/paths';
 	import { closeCamp, session } from '$lib/stores/session.svelte';
 	import { clearStoredCamp } from '$lib/storage/persist';
-	import { deleteCamp } from '$lib/client/camps';
 	import {
 		clampedIntegerInput,
 		clampedInput,
@@ -19,7 +18,9 @@
 	import type { Allergen, Severity } from '$lib/allergens/types';
 	import type { DietHabit } from '$lib/diet/habits';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { TEAM_LIMITS, initialsOf, newMemberId } from '$lib/stores/team';
+	import { initialsOf, memberLabel } from '$lib/members';
+	import { addMember, deleteCamp, removeMember } from '$lib/client/camps';
+	import { refreshMembers } from '$lib/client/camp-sync';
 
 	const ROLES: Role[] = ['teilnehmende', 'leitende', 'kuechenteam', 'besuch'];
 	const AGE_BANDS: AgeBand[] = ['6-10', '11-14', '15-17', '18+'];
@@ -60,19 +61,47 @@
 		session.campPlace = campPlace.trim() ? campPlace : null;
 	});
 
-	// Kitchen team: added empty and named in place, so adding somebody is one
-	// click and not a dialog.
-	function addMember() {
-		ctx.kitchenTeam.push({ id: newMemberId(), label: '' });
+	// Camp team. Adding somebody is a server call, so unlike the rest of this
+	// page it has a button and a message of its own — the autosave cannot
+	// carry a membership change, and must not look as though it had.
+	let inviteEmail = $state('');
+	let inviting = $state(false);
+	let memberBusy = $state<string | null>(null);
+	let memberError = $state<string | null>(null);
+
+	async function inviteMember(event: SubmitEvent) {
+		event.preventDefault();
+		const campId = session.campId;
+		if (!campId || inviting) return;
+		inviting = true;
+		memberError = null;
+		const result = await addMember(campId, inviteEmail.trim());
+		inviting = false;
+		if (!result.ok) {
+			memberError = result.error;
+			return;
+		}
+		inviteEmail = '';
+		await refreshMembers(campId);
 	}
 
-	function removeMember(id: string) {
-		const i = ctx.kitchenTeam.findIndex((m) => m.id === id);
-		if (i >= 0) ctx.kitchenTeam.splice(i, 1);
-		// An assignment to somebody who left would render as a blank avatar.
-		for (const meta of Object.values(session.plan?.meta ?? {})) {
-			meta.cooks = meta.cooks.filter((c) => c !== id);
+	async function dropMember(memberId: string) {
+		const campId = session.campId;
+		if (!campId || memberBusy) return;
+		memberBusy = memberId;
+		memberError = null;
+		const result = await removeMember(campId, memberId);
+		memberBusy = null;
+		if (!result.ok) {
+			memberError = result.error;
+			return;
 		}
+		// A meal they were responsible for would otherwise keep an id that
+		// now belongs to nobody on this camp.
+		for (const meta of Object.values(session.plan?.meta ?? {})) {
+			meta.cooks = meta.cooks.filter((c) => c !== memberId);
+		}
+		await refreshMembers(campId);
 	}
 
 	let deleting = $state(false);
@@ -266,45 +295,77 @@
 		</section>
 
 		<!--
-			Küchenteam.
+			Lagerteam.
 
-			The list a meal's "Verantwortlich" is picked from. eCamp picks from
-			the camp's user accounts; this app has none, so the team is kept
-			here — and as Pfadinamen, because Kapitel 8 allows no civil names.
+			eCamp shares a camp with other accounts; so does this. The owner
+			names the address somebody signed up with, and from then on they
+			see the camp in their own list, plan in it, and can be entered as
+			responsible for a meal.
+
+			Only existing accounts: an invitation to an address with no account
+			would have to go by mail, and an undeliverable one would look from
+			here exactly like a delivered one.
 		-->
 		<section class="ec-card p-5 lg:col-span-2">
-			<h2 class="font-semibold text-gray-900">👩‍🍳 Küchenteam</h2>
+			<h2 class="font-semibold text-gray-900">🧑‍🤝‍🧑 Lagerteam</h2>
 			<p class="mt-0.5 text-xs text-gray-500">
-				Wer für ein Menü verantwortlich sein kann. <strong>Pfadinamen oder Kürzel</strong> — keine bürgerlichen
-				Namen.
+				Wer dieses Lager mitplanen darf — und wer als Verantwortliche für ein Menü in Frage kommt.
 			</p>
-			<ul class="mt-3 flex flex-wrap gap-2">
-				{#each ctx.kitchenTeam as member (member.id)}
-					<li class="flex items-center gap-1.5 rounded-full bg-gray-100 py-1 pr-1 pl-1.5">
-						<span class="ec-avatar ec-avatar--sm">{initialsOf(member.label)}</span>
+
+			{#if !session.campId}
+				<p class="mt-3 text-sm text-gray-500">
+					Das Lager wird gerade erst angelegt. Sobald es gespeichert ist, kannst du Leute
+					hinzufügen.
+				</p>
+			{:else}
+				<ul class="mt-3 divide-y divide-gray-100 border-y border-gray-100">
+					{#each session.members as member (member.accountId)}
+						<li class="flex items-center gap-3 py-2">
+							<span class="ec-avatar ec-avatar--sm">{initialsOf(memberLabel(member))}</span>
+							<span class="min-w-0 flex-1">
+								<span class="block truncate text-sm font-medium text-gray-900"
+									>{memberLabel(member)}</span
+								>
+								<span class="block truncate text-xs text-gray-500">{member.email}</span>
+							</span>
+							{#if member.owner}
+								<span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600"
+									>Besitzerin</span
+								>
+							{:else}
+								<button
+									class="ec-btn ec-btn--text text-xs text-ec-error"
+									disabled={memberBusy === member.accountId}
+									onclick={() => dropMember(member.accountId)}
+								>
+									{memberBusy === member.accountId ? 'Entfernen …' : 'Entfernen'}
+								</button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+
+				<form class="mt-3 flex flex-wrap items-end gap-2" onsubmit={inviteMember}>
+					<label class="text-sm text-gray-600">
+						E-Mail des bestehenden Kontos
 						<input
-							class="w-28 border-0 bg-transparent p-0 text-sm text-gray-800 focus:ring-0"
-							bind:value={member.label}
-							maxlength={TEAM_LIMITS.labelLength}
-							aria-label="Pfadiname"
+							type="email"
+							class="mt-0.5 w-72 max-w-full rounded-lg border-gray-300 text-sm"
+							bind:value={inviteEmail}
+							maxlength="254"
+							required
 						/>
-						<button
-							class="rounded-full px-1.5 text-gray-400 hover:bg-gray-200 hover:text-gray-700"
-							title="Entfernen"
-							aria-label="{member.label} entfernen"
-							onclick={() => removeMember(member.id)}>×</button
-						>
-					</li>
-				{/each}
-				{#if ctx.kitchenTeam.length < TEAM_LIMITS.members}
-					<li>
-						<button class="ec-btn ec-btn--outlined" onclick={addMember}>+ Person</button>
-					</li>
+					</label>
+					<button class="ec-btn ec-btn--primary" disabled={inviting}>
+						{inviting ? 'Hinzufügen …' : 'Hinzufügen'}
+					</button>
+				</form>
+				{#if memberError}
+					<p class="mt-2 text-sm text-ec-error">{memberError}</p>
 				{/if}
-			</ul>
-			{#if ctx.kitchenTeam.length === 0}
 				<p class="mt-2 text-xs text-gray-400">
-					Noch niemand erfasst. Ohne Küchenteam bleibt «Verantwortlich» beim Menü leer.
+					Die Person braucht bereits ein Konto. Sie sieht danach das ganze Lager samt
+					Allergie-Angaben; löschen kann es nur die Besitzerin.
 				</p>
 			{/if}
 		</section>

@@ -113,3 +113,32 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS email_verified_at timestamptz;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS google_sub text;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_google_sub
 	ON accounts(google_sub) WHERE google_sub IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- Phase 6: geteilte Lager
+--
+-- Ein Lager plant selten eine Person allein. Wie in eCamp laedt die Besitzerin
+-- bestehende Konten per E-Mail dazu; wer dabei ist, sieht und bearbeitet das
+-- Lager und kann als Verantwortliche fuer ein Menue eingetragen werden.
+--
+-- Bewusst nur bestehende Konten: eine Einladung an eine Adresse ohne Konto
+-- muesste per Mail zugestellt werden, und ein unzustellbarer Versand saehe
+-- hier aus wie ein erfolgreicher. Wer noch kein Konto hat, legt zuerst eines
+-- an. Die Besitzerin bleibt in camps.account_id und ist die Einzige, die
+-- loeschen und weitere Leute hinzufuegen darf.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS camp_members (
+	camp_id    uuid NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
+	account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+	added_at   timestamptz NOT NULL DEFAULT now(),
+	PRIMARY KEY (camp_id, account_id)
+);
+
+-- Fuer "welche Lager sehe ich?" — die Gegenrichtung zum Primaerschluessel.
+CREATE INDEX IF NOT EXISTS idx_camp_members_account ON camp_members(account_id);
+
+-- Anzeigename eines Kontos: Pfadiname oder Kuerzel, kein buergerlicher Name
+-- (Kapitel 8). Ohne ihn zeigt die App den Teil der Adresse vor dem @, damit
+-- eine Liste nie leer bleibt.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS display_name text;

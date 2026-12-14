@@ -18,7 +18,8 @@
 		type MealTag
 	} from '$lib/menu/meta';
 	import { formatMealTime } from '$lib/menu/times';
-	import { initialsOf, type TeamMember } from '$lib/stores/team';
+	import { initialsOf, memberLabel } from '$lib/members';
+	import type { CampMember } from '$lib/client/camps';
 	import type { MealView } from './types';
 
 	interface Props {
@@ -29,7 +30,7 @@
 		meta: MealMeta;
 		/** The colour to show: the meal's own tag, or the recipe's. */
 		tag: MealTag;
-		cooks: TeamMember[];
+		cooks: CampMember[];
 	}
 
 	let { meal, dayIndex, ordinal, meta, tag, cooks }: Props = $props();
@@ -69,8 +70,10 @@
 		<span class="rounded-full px-2 py-0.5 text-xs font-medium {STATUS_STYLES[meta.status]}">
 			{STATUS_LABELS[meta.status]}
 		</span>
-		{#each cooks as cook (cook.id)}
-			<span class="ec-avatar ec-avatar--sm" title={cook.label}>{initialsOf(cook.label)}</span>
+		{#each cooks as cook (cook.accountId)}
+			<span class="ec-avatar ec-avatar--sm" title={memberLabel(cook)}
+				>{initialsOf(memberLabel(cook))}</span
+			>
 		{/each}
 	</span>
 </a>

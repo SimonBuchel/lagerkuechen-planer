@@ -10,7 +10,7 @@ import { planIsStale, suggestPlan } from '$lib/menu/autoplan';
 import type { MenuPlan } from '$lib/menu/plan';
 import type { CampType, Season } from '$lib/menu/diet';
 import type { AllergyProfile } from '$lib/allergens/types';
-import type { TeamMember } from './team';
+import type { CampMember } from '$lib/server/camps';
 import type {
 	ActivityLevel,
 	DietComposition,
@@ -34,8 +34,6 @@ export interface CampContext {
 	season: Season;
 	/** House vs. tent camp — drives oven/complexity choices. */
 	campType: CampType;
-	/** Who can be made responsible for a meal — pseudonyms only (Kapitel 8). */
-	kitchenTeam: TeamMember[];
 }
 
 // defaultCampContext lives in context-schema.ts, which has no runes and so
@@ -62,13 +60,23 @@ export const session = $state<{
 	campName: string | null;
 	campPlace: string | null;
 	campId: string | null;
+	/**
+	 * Everybody who may plan the open camp.
+	 *
+	 * Server truth, not part of the saved state: it is fetched when a camp is
+	 * opened and refreshed when somebody is added or removed. Putting it in
+	 * the state document would mean the autosave could write a membership
+	 * list, and membership is not the browser's to decide.
+	 */
+	members: CampMember[];
 }>({
 	program: null,
 	plan: null,
 	context: defaultCampContext(),
 	campName: null,
 	campPlace: null,
-	campId: null
+	campId: null,
+	members: []
 });
 
 /** Closes the open camp, so the app is back at the camp list. */
@@ -78,6 +86,7 @@ export function closeCamp(): void {
 	session.campName = null;
 	session.campPlace = null;
 	session.campId = null;
+	session.members = [];
 }
 
 /**

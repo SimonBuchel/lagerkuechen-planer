@@ -137,3 +137,32 @@ export async function pruneLoginChallenges(): Promise<number | null> {
 	`;
 	return rows.count;
 }
+
+/**
+ * The display name of an account: a Pfadiname or a short label.
+ *
+ * It is what the people on a shared camp see instead of each other's
+ * addresses. Kapitel 8 rules out civil names here as everywhere else — the
+ * field is labelled accordingly, and the length cap keeps it a label rather
+ * than a sentence.
+ */
+export async function readDisplayName(email: string): Promise<string | null> {
+	const sql = db();
+	if (!sql) return null;
+	const rows = await sql<{ display_name: string | null }[]>`
+		SELECT display_name FROM accounts WHERE email = ${normalizeEmail(email)}
+	`;
+	return rows[0]?.display_name ?? null;
+}
+
+/** Sets or clears the display name. An empty value stores NULL, not ''. */
+export async function writeDisplayName(email: string, name: string): Promise<boolean> {
+	const sql = db();
+	if (!sql) return false;
+	const trimmed = name.trim().slice(0, 24);
+	const rows = await sql`
+		UPDATE accounts SET display_name = ${trimmed || null}
+		WHERE email = ${normalizeEmail(email)}
+	`;
+	return rows.count > 0;
+}

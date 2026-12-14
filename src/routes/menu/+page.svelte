@@ -31,7 +31,7 @@
 	import { page } from '$app/state';
 	import MealRow from './MealRow.svelte';
 	import { readMeta, type MealMeta, type MealTag } from '$lib/menu/meta';
-	import type { TeamMember } from '$lib/stores/team';
+	import type { CampMember } from '$lib/client/camps';
 	import type { MealView } from './types';
 	import { mealTimeFor } from '$lib/menu/times';
 	import MenuGrid from './MenuGrid.svelte';
@@ -133,9 +133,9 @@
 		return 'normal';
 	}
 
-	/** The team members assigned to a meal, in the order the team is kept. */
-	function cooksFor(meta: MealMeta): TeamMember[] {
-		return ctx.kitchenTeam.filter((m) => meta.cooks.includes(m.id));
+	/** Who is responsible for a meal, in the order the camp lists its people. */
+	function cooksFor(meta: MealMeta): CampMember[] {
+		return session.members.filter((m) => meta.cooks.includes(m.accountId));
 	}
 
 	function setView(next: 'kalender' | 'liste') {

@@ -19,7 +19,7 @@
  */
 
 import { session } from '$lib/stores/session.svelte';
-import { campDates, restore, snapshot } from './camp-sync';
+import { campDates, refreshMembers, restore, snapshot } from './camp-sync';
 import { createCamp, loadCamp, updateCamp } from './camps';
 import { saveCampIdentity } from '$lib/storage/persist';
 import type { ParsedProgram } from '$lib/parser/types';
@@ -79,6 +79,9 @@ export function defaultCampName(program: ParsedProgram | null): string {
 export async function syncOpenCamp(id: string): Promise<boolean> {
 	const result = await loadCamp(id);
 	if (!result.ok) return false;
+	// Members first: restore drops an assignment to somebody who is not on
+	// the camp, and with an empty list that would be everybody.
+	await refreshMembers(id);
 	const camp = result.value.camp;
 	restore(camp.state, { id: camp.id, name: camp.name, place: camp.place });
 	return true;
@@ -161,6 +164,9 @@ export function startAutosave(enabled: () => boolean): void {
 		}
 
 		const camp = result.value.camp;
+		// A camp that was just created has an owner and nobody else, and the
+		// owner is who the "Verantwortlich" picker most needs to offer.
+		const created = !id;
 		session.campId = camp.id;
 		session.campName = camp.name;
 		session.campPlace = camp.place;
@@ -173,6 +179,8 @@ export function startAutosave(enabled: () => boolean): void {
 		// as far as the watcher is concerned, so the baseline moves with it
 		// rather than letting the app save its own echo.
 		baseline = fingerprint();
+
+		if (created) void refreshMembers(camp.id);
 
 		if (changedWhileSaving) {
 			changedWhileSaving = false;

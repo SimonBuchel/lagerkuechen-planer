@@ -3,8 +3,14 @@
  *
  * A camp row holds the whole planning state as a JSON document: the imported
  * programme, the camp context and the menu plan, exactly as the browser holds
- * them. Everything is scoped to one account — every statement here carries the
- * account id in its WHERE clause, so a guessed camp id gets a caller nothing.
+ * them.
+ *
+ * Access is never checked separately from the work: every statement carries
+ * the caller's account id in its WHERE clause, so a guessed camp id gets a
+ * caller nothing. A camp has one owner (`camps.account_id`) and any number of
+ * members (`camp_members`), who may read and write it but not delete it or
+ * invite others — a shared camp where anybody can delete everything is a
+ * shared camp somebody eventually loses.
  *
  * Kapitel 8 applies to what goes in: the context carries allergens from the
  * controlled list against pseudonymous groups, never a name, and the parser
@@ -43,7 +49,7 @@ export interface CampInput {
 }
 
 /** Why a save or load could not happen. */
-export type CampError = 'no-database' | 'not-found';
+export type CampError = 'no-database' | 'not-found' | 'no-account' | 'already-member' | 'not-owner';
 
 export type CampResult<T> = { ok: true; value: T } | { ok: false; error: CampError };
 
@@ -86,6 +92,7 @@ export async function listCamps(accountId: string): Promise<CampResult<CampSumma
 		       to_char(end_date, 'YYYY-MM-DD') AS end_date, updated_at, purged_at
 		FROM camps
 		WHERE account_id = ${accountId}
+		   OR id IN (SELECT camp_id FROM camp_members WHERE account_id = ${accountId})
 		ORDER BY updated_at DESC
 	`;
 	return { ok: true, value: rows.map(toSummary) };
@@ -99,7 +106,9 @@ export async function loadCamp(accountId: string, id: string): Promise<CampResul
 		SELECT id, name, place, to_char(start_date, 'YYYY-MM-DD') AS start_date,
 		       to_char(end_date, 'YYYY-MM-DD') AS end_date, updated_at, purged_at, state
 		FROM camps
-		WHERE id = ${id} AND account_id = ${accountId}
+		WHERE id = ${id}
+		  AND (account_id = ${accountId}
+		       OR id IN (SELECT camp_id FROM camp_members WHERE account_id = ${accountId}))
 	`;
 	const row = rows[0];
 	if (!row) return { ok: false, error: 'not-found' };
@@ -147,7 +156,9 @@ export async function updateCamp(
 		    -- Writing fresh data un-purges the camp: the clock restarts from
 		    -- the new end date, which the generated deletion_due follows.
 		    purged_at = NULL
-		WHERE id = ${id} AND account_id = ${accountId}
+		WHERE id = ${id}
+		  AND (account_id = ${accountId}
+		       OR id IN (SELECT camp_id FROM camp_members WHERE account_id = ${accountId}))
 		RETURNING id, name, place, to_char(start_date, 'YYYY-MM-DD') AS start_date,
 		          to_char(end_date, 'YYYY-MM-DD') AS end_date, updated_at, purged_at
 	`;
@@ -156,7 +167,140 @@ export async function updateCamp(
 	return { ok: true, value: toSummary(row) };
 }
 
-/** Deletes a camp. Cascades to its persons, allergies and consents. */
+/**
+ * Everybody who has access to a camp: the owner first, then the members.
+ *
+ * The e-mail address is part of it because that is what the owner invited and
+ * what lets them tell two people apart. The display name is a Pfadiname or a
+ * short label (Kapitel 8); where there is none, the caller falls back to the
+ * part before the @ rather than showing a blank row.
+ */
+export interface CampMember {
+	accountId: string;
+	email: string;
+	displayName: string | null;
+	owner: boolean;
+}
+
+interface MemberRow {
+	account_id: string;
+	email: string;
+	display_name: string | null;
+	owner: boolean;
+}
+
+/** The camp's owner and members, if the caller may see the camp at all. */
+export async function listMembers(
+	accountId: string,
+	campId: string
+): Promise<CampResult<CampMember[]>> {
+	const sql = db();
+	if (!sql) return { ok: false, error: 'no-database' };
+	// One query, not two: the visibility check and the list are the same
+	// question, and splitting them is how the two drift apart.
+	const rows = await sql<MemberRow[]>`
+		SELECT a.id AS account_id, a.email, a.display_name, true AS owner
+		FROM camps c JOIN accounts a ON a.id = c.account_id
+		WHERE c.id = ${campId}
+		  AND (c.account_id = ${accountId}
+		       OR c.id IN (SELECT camp_id FROM camp_members WHERE account_id = ${accountId}))
+		UNION ALL
+		SELECT a.id, a.email, a.display_name, false
+		FROM camp_members m
+		JOIN accounts a ON a.id = m.account_id
+		JOIN camps c ON c.id = m.camp_id
+		WHERE m.camp_id = ${campId}
+		  AND (c.account_id = ${accountId}
+		       OR c.id IN (SELECT camp_id FROM camp_members WHERE account_id = ${accountId}))
+		ORDER BY owner DESC, email
+	`;
+	if (rows.length === 0) return { ok: false, error: 'not-found' };
+	return {
+		ok: true,
+		value: rows.map((r) => ({
+			accountId: r.account_id,
+			email: r.email,
+			displayName: r.display_name,
+			owner: r.owner
+		}))
+	};
+}
+
+/**
+ * Adds an existing account to a camp, by the address it signed up with.
+ *
+ * Only the owner may do this. An address without an account is refused
+ * rather than stored as a pending invitation: we would have to mail it, and
+ * a mail that never arrives looks exactly like one that did.
+ */
+export async function addMember(
+	accountId: string,
+	campId: string,
+	email: string
+): Promise<CampResult<CampMember>> {
+	const sql = db();
+	if (!sql) return { ok: false, error: 'no-database' };
+	const normalized = email.trim().toLowerCase();
+
+	const owned = await sql`SELECT 1 FROM camps WHERE id = ${campId} AND account_id = ${accountId}`;
+	if (owned.length === 0) return { ok: false, error: 'not-owner' };
+
+	const found = await sql<{ id: string; email: string; display_name: string | null }[]>`
+		SELECT id, email, display_name FROM accounts WHERE lower(email) = ${normalized}
+	`;
+	const account = found[0];
+	if (!account) return { ok: false, error: 'no-account' };
+	// The owner is already on the camp; adding them again would show them twice.
+	if (account.id === accountId) return { ok: false, error: 'already-member' };
+
+	const inserted = await sql`
+		INSERT INTO camp_members (camp_id, account_id) VALUES (${campId}, ${account.id})
+		ON CONFLICT DO NOTHING
+	`;
+	if (inserted.count === 0) return { ok: false, error: 'already-member' };
+
+	return {
+		ok: true,
+		value: {
+			accountId: account.id,
+			email: account.email,
+			displayName: account.display_name,
+			owner: false
+		}
+	};
+}
+
+/**
+ * Removes somebody from a camp.
+ *
+ * The owner may remove anybody; a member may remove themselves, which is how
+ * you leave a camp you were added to by mistake. The owner cannot be removed
+ * at all — a camp without an owner has nobody who can delete it.
+ */
+export async function removeMember(
+	accountId: string,
+	campId: string,
+	memberId: string
+): Promise<CampResult<null>> {
+	const sql = db();
+	if (!sql) return { ok: false, error: 'no-database' };
+	if (accountId !== memberId) {
+		const owned = await sql`SELECT 1 FROM camps WHERE id = ${campId} AND account_id = ${accountId}`;
+		if (owned.length === 0) return { ok: false, error: 'not-owner' };
+	}
+	const rows = await sql`
+		DELETE FROM camp_members WHERE camp_id = ${campId} AND account_id = ${memberId}
+	`;
+	if (rows.count === 0) return { ok: false, error: 'not-found' };
+	return { ok: true, value: null };
+}
+
+/**
+ * Deletes a camp. Cascades to its persons, allergies, consents and members.
+ *
+ * Owner only, and deliberately so: a member who leaves should lose their own
+ * access, not everybody's camp.
+ */
 export async function deleteCamp(accountId: string, id: string): Promise<CampResult<null>> {
 	const sql = db();
 	if (!sql) return { ok: false, error: 'no-database' };

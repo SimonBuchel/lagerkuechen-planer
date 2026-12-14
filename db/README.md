@@ -36,3 +36,15 @@ Sieben Tage vorher versendet der Job eine Vorwarnung per Mail
 > Hinweis: Diese Anbindung ist Gerüst. Ein produktiver Betrieb braucht eine
 > provisionierte EU/CH-Datenbank und die gesetzten Env-Variablen (siehe
 > `src/lib/server/env.ts`).
+
+## Migration Phase 6 — geteilte Lager (14.12.2026)
+
+`schema.sql` ist idempotent und darf erneut gegen eine bestehende Datenbank
+laufen. Neu hinzugekommen sind:
+
+- `camp_members` — wer ein Lager ausser der Besitzerin planen darf.
+- `accounts.display_name` — Pfadiname oder Kürzel, den die anderen auf einem
+  geteilten Lager sehen. Kein bürgerlicher Name (Kapitel 8).
+
+Beides ist additiv: bestehende Lager bleiben unverändert und gehören weiter
+allein ihrer Besitzerin, bis sie jemanden hinzufügt.

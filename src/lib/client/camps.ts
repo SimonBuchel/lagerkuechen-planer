@@ -7,9 +7,9 @@
  * here show a message and leave the page as it was.
  */
 
-import type { CampSummary, SavedCamp } from '$lib/server/camps';
+import type { CampMember, CampSummary, SavedCamp } from '$lib/server/camps';
 
-export type { CampSummary, SavedCamp };
+export type { CampMember, CampSummary, SavedCamp };
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number };
 
@@ -76,4 +76,31 @@ export function updateCamp(
 
 export function deleteCamp(id: string): Promise<ApiResult<{ deleted: boolean }>> {
 	return request(`/api/camps/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Everybody who may plan this camp: the owner first, then the members. */
+export function listMembers(campId: string): Promise<ApiResult<{ members: CampMember[] }>> {
+	return request(`/api/camps/${encodeURIComponent(campId)}/members`);
+}
+
+/** Adds an existing account by the address it signed up with. Owner only. */
+export function addMember(
+	campId: string,
+	email: string
+): Promise<ApiResult<{ member: CampMember }>> {
+	return request(`/api/camps/${encodeURIComponent(campId)}/members`, {
+		method: 'POST',
+		body: JSON.stringify({ email })
+	});
+}
+
+/** Removes somebody — the owner removes anybody, anybody removes themselves. */
+export function removeMember(
+	campId: string,
+	memberId: string
+): Promise<ApiResult<{ removed: boolean }>> {
+	return request(
+		`/api/camps/${encodeURIComponent(campId)}/members/${encodeURIComponent(memberId)}`,
+		{ method: 'DELETE' }
+	);
 }

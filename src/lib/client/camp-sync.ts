@@ -13,7 +13,7 @@ import { sanitizeCampContext } from '$lib/stores/context-schema';
 import { readJson, writeJson, isStringArray } from '$lib/storage/local';
 import { saveCampIdentity } from '$lib/storage/persist';
 import type { CampState } from '$lib/storage/camp-state';
-import type { CampPayload } from './camps';
+import { listMembers, type CampPayload } from './camps';
 import type { ParsedProgram } from '$lib/parser/types';
 import type { MenuPlan } from '$lib/menu/plan';
 import { sanitizeMetaMap } from '$lib/menu/meta';
@@ -114,11 +114,23 @@ export function restore(
 	// is the one part worth checking. Assignments to a cook the team no longer
 	// has are dropped here rather than rendering as a blank avatar later.
 	if (session.plan) {
-		const cooks = new Set(session.context.kitchenTeam.map((m) => m.id));
-		session.plan.meta = sanitizeMetaMap(session.plan.meta, cooks);
+		const onCamp = new Set(session.members.map((m) => m.accountId));
+		session.plan.meta = sanitizeMetaMap(session.plan.meta, onCamp);
 	}
 
 	writeJson(CONTEXT_KEY, session.context);
 	writeJson(CHECKED_KEY, Array.isArray(source.checked) ? source.checked : []);
 	saveCampIdentity(session.campId, session.campName, session.campPlace);
+}
+
+/**
+ * Loads who may plan this camp, into the session.
+ *
+ * Called after a camp is opened and again whenever the list changes. A
+ * failure leaves the list empty rather than throwing: not knowing who else is
+ * on the camp must not stop somebody planning it.
+ */
+export async function refreshMembers(campId: string): Promise<void> {
+	const result = await listMembers(campId);
+	session.members = result.ok ? result.value.members : [];
 }

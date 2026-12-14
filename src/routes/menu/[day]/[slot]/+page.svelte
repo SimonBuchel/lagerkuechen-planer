@@ -38,7 +38,7 @@
 	import { habitLabel } from '$lib/diet/habits';
 	import { checkEquipment } from '$lib/quantities/kessel';
 	import { totalHeadcount } from '$lib/quantities/scale';
-	import { initialsOf } from '$lib/stores/team';
+	import { initialsOf, memberLabel } from '$lib/members';
 	import { formatAmount } from '$lib/format';
 	import type { MealSlot } from '$lib/rules/types';
 
@@ -202,28 +202,21 @@
 					</select>
 				</label>
 
-				<fieldset class="text-sm text-gray-600">
-					<legend class="text-sm">Farbe</legend>
-					<div class="mt-1 flex gap-1.5">
-						{#each MEAL_TAGS as t (t)}
-							<button
-								type="button"
-								class="flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs {meta.tag ===
-								t
-									? 'border-gray-400 bg-gray-50 font-medium text-gray-900'
-									: 'border-gray-200 text-gray-500 hover:bg-gray-50'}"
-								aria-pressed={meta.tag === t}
-								onclick={() => patch({ tag: meta.tag === t ? null : t })}
-							>
-								<span class="h-2.5 w-2.5 rounded-full {TAG_STYLES[t].swatch}"></span>
-								{TAG_LABELS[t]}
-							</button>
-						{/each}
-					</div>
-					{#if meta.tag === null}
-						<p class="mt-1 text-xs text-gray-400">Automatisch aus dem Rezept: {TAG_LABELS[tag]}</p>
-					{/if}
-				</fieldset>
+				<label class="text-sm text-gray-600">
+					Farbe
+					<select
+						class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+						value={meta.tag ?? ''}
+						onchange={(e) => patch({ tag: (e.currentTarget.value || null) as MealTag | null })}
+					>
+						<option value="">Automatisch ({TAG_LABELS[tag]})</option>
+						{#each MEAL_TAGS as t (t)}<option value={t}>{TAG_LABELS[t]}</option>{/each}
+					</select>
+					<span class="mt-1 flex items-center gap-1.5 text-xs text-gray-400">
+						<span class="h-2.5 w-2.5 rounded-full {TAG_STYLES[tag].swatch}"></span>
+						{meta.tag ? 'Selbst gewählt' : 'Aus dem Rezept übernommen'}
+					</span>
+				</label>
 			</div>
 		</div>
 
@@ -282,17 +275,17 @@
 			<section class="ec-card p-5">
 				<h2 class="font-semibold text-gray-900">🧑‍🍳 Verantwortlich</h2>
 				<p class="mt-0.5 text-xs text-gray-500">
-					Wer dieses Menü kocht. Das Küchenteam pflegst du unter «Lager».
+					Wer dieses Menü kocht — auswählbar sind alle, die auf dem Lager sind (unter «Lager»).
 				</p>
-				{#if ctx.kitchenTeam.length === 0}
+				{#if session.members.length === 0}
 					<p class="mt-3 text-sm text-gray-500">
-						Noch niemand im Küchenteam.
-						<a class="text-ec-primary hover:underline" href={resolve('/lager')}>Jetzt erfassen</a>
+						Noch niemand auf diesem Lager.
+						<a class="text-ec-primary hover:underline" href={resolve('/lager')}>Leute hinzufügen</a>
 					</p>
 				{:else}
 					<ul class="mt-3 flex flex-wrap gap-2">
-						{#each ctx.kitchenTeam as member (member.id)}
-							{@const on = meta.cooks.includes(member.id)}
+						{#each session.members as member (member.accountId)}
+							{@const on = meta.cooks.includes(member.accountId)}
 							<li>
 								<button
 									type="button"
@@ -300,10 +293,10 @@
 										? 'border-ec-primary bg-ec-primary/10 text-gray-900'
 										: 'border-gray-200 text-gray-600 hover:bg-gray-50'}"
 									aria-pressed={on}
-									onclick={() => toggleCook(member.id)}
+									onclick={() => toggleCook(member.accountId)}
 								>
-									<span class="ec-avatar ec-avatar--sm">{initialsOf(member.label)}</span>
-									{member.label}
+									<span class="ec-avatar ec-avatar--sm">{initialsOf(memberLabel(member))}</span>
+									{memberLabel(member)}
 								</button>
 							</li>
 						{/each}
