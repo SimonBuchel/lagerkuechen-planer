@@ -75,6 +75,14 @@ export function snapshot(name: string, place: string | null): CampPayload {
  * on the way out: a row written by an older version of the app is as
  * unknown to this code as a hand-made request, and repairing it here is what
  * stops one bad field from blanking a page.
+ *
+ * It is also written into the existing object rather than over it. Pages hold
+ * the context as `const ctx = session.context` and edit through that, so
+ * swapping the object out from under a rendered page leaves it editing an
+ * orphan: the numbers on screen keep changing and nothing is ever saved. That
+ * never bit while restoring only happened on the way into a camp; it bites
+ * the moment the open camp is refreshed from the server underneath a page
+ * that is already up.
  */
 export function restore(
 	state: unknown,
@@ -86,7 +94,7 @@ export function restore(
 	session.campPlace = camp?.place ?? null;
 	session.campId = camp?.id ?? null;
 
-	session.context = sanitizeCampContext(source.context, session.context);
+	Object.assign(session.context, sanitizeCampContext(source.context, session.context));
 
 	if (source.program) {
 		// Goes through setProgram, so a camp saved before the planner existed

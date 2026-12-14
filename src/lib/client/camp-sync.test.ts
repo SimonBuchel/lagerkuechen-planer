@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { campDates } from './camp-sync';
+import { campDates, restore } from './camp-sync';
+import { session } from '$lib/stores/session.svelte';
 import type { ParsedProgram } from '$lib/parser/types';
 
 function program(dates: (string | null)[]): ParsedProgram {
@@ -58,5 +59,22 @@ describe('campDates', () => {
 	it('rejects a date that is not the plain ISO form', () => {
 		const result = campDates(program(['11.07.2026', '2026-07-12']));
 		expect(result.startDate).toBe('2026-07-12');
+	});
+});
+
+describe('restore', () => {
+	it('writes the context into the existing object rather than over it', () => {
+		// Pages hold `const ctx = session.context` and edit through it. If a
+		// restore swapped the object, an open page would keep editing an
+		// orphan — visibly changing on screen and saved nowhere.
+		const before = session.context;
+		restore({ context: { budgetPerPersonDay: 14 } }, { id: 'c1', name: 'Sola' });
+		expect(session.context).toBe(before);
+		expect(session.context.budgetPerPersonDay).toBe(14);
+	});
+
+	it('carries the camp identity, place included', () => {
+		restore({}, { id: 'c2', name: 'Pfila', place: 'Flims' });
+		expect([session.campId, session.campName, session.campPlace]).toEqual(['c2', 'Pfila', 'Flims']);
 	});
 });
