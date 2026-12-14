@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { isConfigured } from '$lib/server/env';
+import { config, isConfigured } from '$lib/server/env';
 import { db } from '$lib/server/db';
 
 /**
@@ -40,6 +40,10 @@ export const GET: RequestHandler = async () => {
 		}
 	}
 
-	const ready = checks.auth && database === 'ok';
-	return json({ ready, database, ...checks }, { status: ready ? 200 : 503 });
+	// The base URL is reported because getting it wrong is invisible
+	// otherwise: links still get built, they just point somewhere nobody can
+	// reach. It is public by nature -- it is in every link already.
+	const baseUrl = config.baseUrl;
+	const ready = checks.auth && database === 'ok' && !baseUrl.includes('localhost');
+	return json({ ready, database, baseUrl, ...checks }, { status: ready ? 200 : 503 });
 };

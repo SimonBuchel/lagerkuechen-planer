@@ -22,6 +22,10 @@
  */
 
 import { env } from '$env/dynamic/private';
+// A PUBLIC_-prefixed variable is deliberately absent from $env/dynamic/private.
+// Reading PUBLIC_BASE_URL from there silently yielded undefined, so every
+// magic link in production pointed at http://localhost:5173.
+import { env as publicEnv } from '$env/dynamic/public';
 
 export const config = {
 	authSecret: env.AUTH_SECRET ?? '',
@@ -39,7 +43,11 @@ export const config = {
 	 * deployment that only sets one secret working.
 	 */
 	cronSecret: env.CRON_SECRET || env.AUTH_SECRET || '',
-	baseUrl: env.PUBLIC_BASE_URL ?? 'http://localhost:5173',
+	/**
+	 * The externally reachable origin, used for magic links and the OAuth
+	 * redirect URI. Public by nature — it is in every link already.
+	 */
+	baseUrl: publicEnv.PUBLIC_BASE_URL || 'http://localhost:5173',
 	anthropicApiKey: env.ANTHROPIC_API_KEY ?? '',
 	/** eCamp v3 API base (direct import). Override only for a self-hosted eCamp. */
 	ecampApiBase: env.ECAMP_API_BASE ?? 'https://app.ecamp3.ch/api',

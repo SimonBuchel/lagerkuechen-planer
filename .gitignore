@@ -30,3 +30,6 @@ src/lib/parser/__fixtures__/*.pdf
 /test-results/
 /playwright-report/
 /blob-report/
+
+.vercel
+.env*

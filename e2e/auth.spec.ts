@@ -49,11 +49,19 @@ test('Der Cron-Endpunkt verlangt sein Token', async ({ request }) => {
 test('Der Health-Endpunkt verrät keine Werte', async ({ request }) => {
 	const response = await request.get('/api/health');
 	const body = await response.json();
-	// Nur Booleans und ein Zustandswort -- nie eine Verbindungszeichenfolge
-	// und nie ein Schlüssel.
+	// Nur Booleans, ein Zustandswort und die ohnehin öffentliche Basis-URL --
+	// nie eine Verbindungszeichenfolge und nie ein Schlüssel.
 	expect(body.database).toBe('not-configured');
 	expect(body.auth).toBe(true);
-	expect(JSON.stringify(body)).not.toMatch(/postgres:|secret|@|key/i);
+	expect(JSON.stringify(body)).not.toMatch(/postgres:|secret|key/i);
+});
+
+test('Die Basis-URL kommt aus der Umgebung, nicht aus dem Default', async ({ request }) => {
+	// PUBLIC_-Variablen fehlen in $env/dynamic/private. Von dort gelesen war
+	// die Basis-URL still undefined, und jeder Login-Link zeigte auf
+	// localhost. Hier wird sie gesetzt, also muss sie auch ankommen.
+	const body = await (await request.get('/api/health')).json();
+	expect(body.baseUrl).toBe('http://localhost:4173');
 });
 
 test('Login-Link anfordern verrät nicht, ob es das Konto gibt', async ({ page }) => {
