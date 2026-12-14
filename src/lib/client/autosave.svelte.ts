@@ -116,7 +116,9 @@ export function startAutosave(enabled: () => boolean): void {
 		inFlight = true;
 		saveState.status = 'saving';
 
-		const name = session.campName ?? defaultCampName(program);
+		// An empty name is not sent: the server rejects it, and the field it
+		// came from is one the user is in the middle of clearing.
+		const name = session.campName?.trim() || defaultCampName(program);
 		const payload = snapshot(name, session.campPlace);
 		const id = session.campId;
 		const result = id ? await updateCamp(id, payload) : await createCamp(payload);

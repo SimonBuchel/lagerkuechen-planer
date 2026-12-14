@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { session } from '$lib/stores/session.svelte';
+	import { closeCamp, session } from '$lib/stores/session.svelte';
+	import { clearStoredCamp } from '$lib/storage/persist';
+	import { deleteCamp } from '$lib/client/camps';
 	import {
 		clampedIntegerInput,
 		clampedInput,
@@ -35,6 +38,51 @@
 	];
 
 	const ctx = session.context;
+
+	/**
+	 * The camp's own name and place.
+	 *
+	 * Writable deriveds rather than plain state: the autosave can rename the
+	 * camp from under this page — it is the thing that gives a fresh camp its
+	 * first name — and a local copy would show the old one until a reload.
+	 */
+	let campName = $derived(session.campName ?? '');
+	let campPlace = $derived(session.campPlace ?? '');
+
+	// Typing into the fields edits the store, which is what the autosave
+	// watches. An empty name is left to the autosave to fill in rather than
+	// sent as one: a camp with no name is rejected by the server.
+	$effect(() => {
+		session.campName = campName.trim() ? campName : null;
+	});
+	$effect(() => {
+		session.campPlace = campPlace.trim() ? campPlace : null;
+	});
+
+	let deleting = $state(false);
+	let deleteError = $state<string | null>(null);
+
+	async function removeCamp() {
+		const sure = confirm(
+			`«${session.campName ?? 'Dieses Lager'}» endgültig löschen?\n\nDas Programm, der ` +
+				`Menüplan und die Allergieangaben werden entfernt. Das lässt sich nicht rückgängig machen.`
+		);
+		if (!sure) return;
+		deleting = true;
+		deleteError = null;
+		const id = session.campId;
+		const result = id ? await deleteCamp(id) : { ok: true as const };
+		deleting = false;
+		if (!result.ok) {
+			deleteError = result.error;
+			return;
+		}
+		// Close it before leaving, or the autosave writes it straight back.
+		closeCamp();
+		clearStoredCamp();
+		await goto(resolve('/meine-lager'), { invalidateAll: true });
+	}
+
 	const heads = $derived(totalHeadcount(ctx.groups));
 	const campDays = $derived(session.program?.days.length ?? 0);
 
@@ -158,6 +206,49 @@
 	</div>
 
 	<div class="mt-6 grid gap-5 lg:grid-cols-2">
+		<!--
+			Name, Ort und Löschen.
+
+			These live in the camp rather than in the camp list, the way they do
+			in eCamp. The list is for picking a camp; a row with three buttons
+			on it is a row nobody reads. The two fields are written by the
+			autosave like everything else here — there is no save button.
+		-->
+		<section class="ec-card p-5 lg:col-span-2">
+			<h2 class="font-semibold text-gray-900">🏕️ Lager</h2>
+			<p class="mt-0.5 text-xs text-gray-500">
+				Name und Ort dieses Lagers. Beides wird automatisch gespeichert.
+			</p>
+			<div class="mt-3 grid gap-3 sm:max-w-xl sm:grid-cols-2">
+				<label class="text-sm text-gray-600">
+					Name
+					<input
+						class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+						bind:value={campName}
+						maxlength="120"
+						placeholder="Sommerlager"
+					/>
+				</label>
+				<label class="text-sm text-gray-600">
+					Ort (optional)
+					<input
+						class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+						bind:value={campPlace}
+						maxlength="120"
+						placeholder="Flims"
+					/>
+				</label>
+			</div>
+			<div class="mt-4 flex flex-wrap items-center gap-3">
+				<button class="ec-btn ec-btn--text text-ec-error" disabled={deleting} onclick={removeCamp}>
+					{deleting ? 'Löschen …' : 'Lager löschen'}
+				</button>
+				{#if deleteError}
+					<span class="text-sm text-ec-error">{deleteError}</span>
+				{/if}
+			</div>
+		</section>
+
 		<!-- Rahmen -->
 		<section class="ec-card p-5 lg:col-span-2">
 			<h2 class="font-semibold text-gray-900">🗓️ Rahmen</h2>

@@ -119,26 +119,3 @@ export function readCampMeta(raw: unknown): MetaResult {
 	const place = text(source.place, STATE_LIMITS.placeLength);
 	return { ok: true, value: { name, place: place || null, startDate, endDate } };
 }
-
-/** Just the two fields a rename touches. */
-export interface CampLabel {
-	name: string;
-	place: string | null;
-}
-
-export type LabelResult = { ok: true; value: CampLabel } | { ok: false; error: string };
-
-/**
- * Checks a rename.
- *
- * Deliberately separate from {@link readCampMeta}: a rename carries no dates
- * and no state, and requiring them would mean the browser has to send a whole
- * camp back just to fix a typo in its name.
- */
-export function readCampLabel(raw: unknown): LabelResult {
-	const source = isRecord(raw) ? raw : {};
-	const name = text(source.name, STATE_LIMITS.nameLength);
-	if (!name) return { ok: false, error: 'Das Lager braucht einen Namen.' };
-	const place = text(source.place, STATE_LIMITS.placeLength);
-	return { ok: true, value: { name, place: place || null } };
-}
