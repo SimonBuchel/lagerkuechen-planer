@@ -205,10 +205,10 @@
 	}
 </script>
 
-<svelte:head><title>Lager einrichten – Lagerküchen-Planer</title></svelte:head>
+<svelte:head><title>Admin – Lagerküchen-Planer</title></svelte:head>
 
 <div class="mx-auto max-w-4xl px-4 py-8">
-	<h1 class="text-2xl font-semibold tracking-tight text-white">Lager einrichten</h1>
+	<h1 class="text-2xl font-semibold tracking-tight text-white">Admin</h1>
 	<p class="mt-1 text-sm text-white/75">
 		Wer kommt, wie wird gegessen, was steht in der Küche? Diese Angaben steuern anschliessend den
 		Menüplan, die Mengen und das Budget.

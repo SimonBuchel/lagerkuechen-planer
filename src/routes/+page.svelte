@@ -61,7 +61,7 @@
 				<a href={resolve('/import')} class="ec-btn ec-btn--primary px-6 py-3 text-base">
 					{tr('landing.cta')}
 				</a>
-				<a href={resolve('/lager')} class="ec-btn ec-btn--outlined px-6 py-3 text-base">
+				<a href={resolve('/admin')} class="ec-btn ec-btn--outlined px-6 py-3 text-base">
 					Ohne Import starten
 				</a>
 			{/if}

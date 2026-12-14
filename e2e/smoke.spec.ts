@@ -46,7 +46,7 @@ test('kein dunkler Text auf dunklem Grund', async ({ page, context }) => {
 	// version of this check walked up only to <body> and so never found the
 	// painted background at all -- it reported zero problems on a page that
 	// visibly had them. A check that cannot fail is worse than none.
-	for (const { path } of [...PAGES, { path: '/menu' }, { path: '/lager' }, { path: '/einkauf' }]) {
+	for (const { path } of [...PAGES, { path: '/menu' }, { path: '/admin' }, { path: '/einkauf' }]) {
 		await page.goto(path);
 		const unreadable = await page.evaluate(() => {
 			const PAGE_BG = 'rgb(84, 110, 122)';

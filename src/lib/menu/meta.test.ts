@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	defaultMeta,
+	effectiveTag,
 	mealKey,
 	metaIsEmpty,
 	readMeta,
@@ -136,5 +137,23 @@ describe('round trip', () => {
 		writeMeta(plan, 4, 'znacht', written);
 		const reloaded = sanitizeMetaMap(JSON.parse(JSON.stringify(plan.meta)), TEAM);
 		expect(reloaded['4:znacht']).toEqual({ ...defaultMeta(), ...written });
+	});
+});
+
+describe('effectiveTag', () => {
+	it('takes the kitchen’s own label when there is one', () => {
+		expect(effectiveTag({ ...defaultMeta(), tag: 'vegan' }, null)).toBe('vegan');
+		// Even against a recipe that says otherwise.
+		expect(effectiveTag({ ...defaultMeta(), tag: 'normal' }, 'vegan')).toBe('normal');
+	});
+
+	it('falls back to what the recipe is', () => {
+		expect(effectiveTag(defaultMeta(), 'vegan')).toBe('vegan');
+		expect(effectiveTag(defaultMeta(), 'vegetarian')).toBe('vegi');
+	});
+
+	it('is grey when nobody said anything', () => {
+		expect(effectiveTag(defaultMeta(), null)).toBe('normal');
+		expect(effectiveTag(defaultMeta(), 'omnivore')).toBe('normal');
 	});
 });

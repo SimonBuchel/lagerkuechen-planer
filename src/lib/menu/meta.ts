@@ -67,10 +67,30 @@ export const TAG_LABELS: Record<MealTag, string> = {
  * `bar` is the strip down the left of a row — the same device eCamp uses to
  * make a long list scannable without reading a word of it.
  */
-export const TAG_STYLES: Record<MealTag, { bar: string; chip: string; swatch: string }> = {
-	normal: { bar: 'bg-gray-300', chip: 'bg-gray-100 text-gray-600', swatch: 'bg-gray-300' },
-	vegi: { bar: 'bg-yellow-400', chip: 'bg-yellow-100 text-yellow-800', swatch: 'bg-yellow-400' },
-	vegan: { bar: 'bg-green-500', chip: 'bg-green-100 text-green-800', swatch: 'bg-green-500' }
+export const TAG_STYLES: Record<
+	MealTag,
+	{ bar: string; chip: string; swatch: string; block: string }
+> = {
+	normal: {
+		bar: 'bg-gray-300',
+		chip: 'bg-gray-100 text-gray-600',
+		swatch: 'bg-gray-300',
+		// eCamp fills a block flat and writes on it in near-black; these are
+		// the same weights, picked so text stays readable on each fill.
+		block: 'bg-[#bdbdbd] text-black/80 hover:bg-[#b0b0b0]'
+	},
+	vegi: {
+		bar: 'bg-yellow-400',
+		chip: 'bg-yellow-100 text-yellow-800',
+		swatch: 'bg-yellow-400',
+		block: 'bg-[#f5d76e] text-black/80 hover:bg-[#efcd54]'
+	},
+	vegan: {
+		bar: 'bg-green-500',
+		chip: 'bg-green-100 text-green-800',
+		swatch: 'bg-green-500',
+		block: 'bg-[#9ccc9c] text-black/80 hover:bg-[#8cc18c]'
+	}
 };
 
 export const MEAL_STATUSES: readonly MealStatus[] = ['nicht-geplant', 'offen', 'eingekauft'];
@@ -83,6 +103,21 @@ export const META_LIMITS = {
 	cooksPerMeal: 20,
 	meals: 400
 } as const;
+
+/**
+ * The colour a meal actually shows.
+ *
+ * An explicit tag wins; otherwise the recipe answers, so a vegan dish is
+ * green without anybody having to say so. Shared by the list, the calendar
+ * and the meal's own page — three places that must not disagree about what
+ * colour a meal is.
+ */
+export function effectiveTag(meta: MealMeta, dietProfile: string | null): MealTag {
+	if (meta.tag) return meta.tag;
+	if (dietProfile === 'vegan') return 'vegan';
+	if (dietProfile === 'vegetarian') return 'vegi';
+	return 'normal';
+}
 
 export function defaultMeta(): MealMeta {
 	return { tag: null, status: 'offen', cooks: [], notes: '', persons: null, startsAt: null };

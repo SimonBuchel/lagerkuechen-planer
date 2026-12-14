@@ -432,7 +432,7 @@
 					</div>
 				{/if}
 				<a
-					href={resolve('/lager')}
+					href={resolve('/admin')}
 					class="inline-flex items-center rounded-md bg-ec-primary px-4 py-2 text-sm font-semibold text-white hover:bg-ec-primary-dark"
 					>Weiter: Lager einrichten →</a
 				>
@@ -564,7 +564,7 @@
 				onclick={downloadJson}>Als JSON exportieren</button
 			>
 			<a
-				href={resolve('/lager')}
+				href={resolve('/admin')}
 				class="ml-auto inline-flex items-center rounded-md bg-ec-primary px-4 py-2 text-sm font-semibold text-white hover:bg-ec-primary-dark"
 				>Weiter: Lager einrichten →</a
 			>

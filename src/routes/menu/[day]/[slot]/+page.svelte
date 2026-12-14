@@ -19,8 +19,8 @@
 	import {
 		MEAL_STATUSES,
 		MEAL_TAGS,
+		effectiveTag,
 		STATUS_LABELS,
-		STATUS_STYLES,
 		TAG_LABELS,
 		TAG_STYLES,
 		readMeta,
@@ -29,6 +29,7 @@
 		type MealTag
 	} from '$lib/menu/meta';
 	import { groupsForMeal } from '$lib/menu/portions';
+	import { mealOrdinal } from '../../days';
 	import { formatMealTime, mealTimeFor } from '$lib/menu/times';
 	import { mealDietStatus, vegiShare } from '$lib/menu/diet';
 	import { recipeFit } from '$lib/menu/fit';
@@ -94,16 +95,7 @@
 	);
 	const dayDate = $derived(session.program?.days[dayIndex]?.date ?? null);
 
-	/**
-	 * The colour shown. An explicit tag wins; otherwise the recipe answers,
-	 * so a vegan dish is green without anybody having to say so.
-	 */
-	const tag = $derived.by((): MealTag => {
-		if (meta.tag) return meta.tag;
-		if (diet?.profile === 'vegan') return 'vegan';
-		if (diet?.profile === 'vegetarian') return 'vegi';
-		return 'normal';
-	});
+	const tag = $derived(effectiveTag(meta, diet?.profile ?? null));
 
 	/** Preparation time for the whole batch, the number a cook plans backwards from. */
 	const prepMinutes = $derived(
@@ -111,6 +103,13 @@
 			? Math.round(recipe.cooking.ruestBasisMin + recipe.cooking.ruestProPortionMin * persons)
 			: 0
 	);
+
+	/** Position within the day, for the `1.2` numbering eCamp prints. */
+	const ordinal = $derived(mealOrdinal(session.plan, dayIndex, slot));
+
+	/** Who is already responsible, and who is still free to be added. */
+	const cooks = $derived(session.members.filter((m) => meta.cooks.includes(m.accountId)));
+	const free = $derived(session.members.filter((m) => !meta.cooks.includes(m.accountId)));
 
 	function patch(change: Parameters<typeof writeMeta>[3]) {
 		if (session.plan) writeMeta(session.plan, dayIndex, slot, change);
@@ -137,7 +136,7 @@
 
 <svelte:head><title>{recipe?.name ?? 'Menü'} – Lagerküchen-Planer</title></svelte:head>
 
-<div class="mx-auto max-w-5xl px-4 py-8">
+<div class="mx-auto max-w-[1400px] px-4 py-6">
 	{#if !session.program || !valid}
 		<div class="ec-card p-6">
 			<h1 class="font-semibold text-gray-900">Dieses Menü gibt es nicht</h1>
@@ -148,8 +147,9 @@
 		</div>
 	{:else}
 		<!--
-			Header bar, in eCamp's shape: back arrow, number, category badge and
-			the title, with the dish picker where eCamp puts "Bearbeiten".
+			The header of eCamp's activity page, meal for activity: back arrow,
+			number, category badge, title — then a row with the facts on the
+			left and the fields that change them on the right.
 		-->
 		<div class="ec-card">
 			<div class="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-3">
@@ -159,7 +159,7 @@
 					onclick={back}>←</button
 				>
 				<span class="text-sm font-semibold text-gray-500 tabular-nums">
-					{dayIndex + 1}.{MENU_SLOTS.indexOf(slot) + 1}
+					{dayIndex + 1}.{ordinal}
 				</span>
 				<span class="ec-cat ec-cat--ES">ES</span>
 				<h1 class="min-w-0 flex-1 truncate text-lg font-semibold text-gray-900">
@@ -170,57 +170,125 @@
 				</span>
 			</div>
 
-			<div class="grid gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4">
-				<div class="text-sm">
-					<div class="text-xs text-gray-500">Mahlzeit</div>
-					<div class="font-medium text-gray-900">
-						{SLOT_LABELS[slot]} · Tag {dayIndex + 1}
+			<div class="grid gap-5 px-4 py-4 lg:grid-cols-[auto_1fr]">
+				<!-- The facts, as eCamp lists Nr./Dauer/Zeitpunkt. -->
+				<dl class="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+					<div>
+						<dt class="text-xs text-gray-500">Nr.</dt>
+						<dd class="font-medium text-gray-900 tabular-nums">{dayIndex + 1}.{ordinal}</dd>
 					</div>
-					<div class="text-xs text-gray-500">{dayDate ?? 'ohne Datum'}</div>
+					<div>
+						<dt class="text-xs text-gray-500">Mahlzeit</dt>
+						<dd class="font-medium text-gray-900">{SLOT_LABELS[slot]}</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-gray-500">Zeitpunkt</dt>
+						<dd class="font-medium text-ec-primary">
+							Tag {dayIndex + 1}{servedAt ? `, ${servedAt}` : ''}
+						</dd>
+						<dd class="text-xs text-gray-400">{dayDate ?? 'ohne Datum'}</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-gray-500">Rüsten &amp; Kochen</dt>
+						<dd class="font-medium text-ec-primary">
+							{recipe ? `ca. ${prepMinutes} Min.` : '—'}
+						</dd>
+					</div>
+				</dl>
+
+				<!-- And the fields that change them, as eCamp puts Ort/Status/Verantwortlich. -->
+				<div class="grid gap-3 sm:grid-cols-2">
+					<label class="text-sm text-gray-600">
+						Gericht
+						<select
+							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+							value={rid ?? ''}
+							onchange={(e) => setDish(e.currentTarget.value)}
+						>
+							<option value="">— kein Gericht —</option>
+							{#each options as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+						</select>
+					</label>
+
+					<label class="text-sm text-gray-600">
+						Status
+						<select
+							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+							value={meta.status}
+							onchange={(e) => patch({ status: e.currentTarget.value as MealStatus })}
+						>
+							{#each MEAL_STATUSES as st (st)}<option value={st}>{STATUS_LABELS[st]}</option>{/each}
+						</select>
+					</label>
+
+					<label class="text-sm text-gray-600">
+						Verantwortlich
+						<select
+							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+							value=""
+							disabled={free.length === 0}
+							onchange={(e) => {
+								toggleCook(e.currentTarget.value);
+								e.currentTarget.value = '';
+							}}
+						>
+							<option value="">
+								{#if session.members.length === 0}
+									Niemand auf dem Lager
+								{:else if free.length === 0}
+									Alle eingetragen
+								{:else}
+									Person hinzufügen …
+								{/if}
+							</option>
+							{#each free as member (member.accountId)}
+								<option value={member.accountId}>{memberLabel(member)}</option>
+							{/each}
+						</select>
+						<span class="mt-1.5 flex flex-wrap gap-1.5">
+							{#each cooks as cook (cook.accountId)}
+								<button
+									type="button"
+									class="flex items-center gap-1.5 rounded-full border border-ec-primary bg-ec-primary/10 py-0.5 pr-2 pl-0.5 text-sm text-gray-900"
+									title="{memberLabel(cook)} entfernen"
+									onclick={() => toggleCook(cook.accountId)}
+								>
+									<span class="ec-avatar ec-avatar--sm">{initialsOf(memberLabel(cook))}</span>
+									{memberLabel(cook)}
+									<span aria-hidden="true" class="text-gray-400">×</span>
+								</button>
+							{/each}
+							{#if cooks.length === 0}
+								<span class="text-xs text-gray-400">
+									Noch niemand.
+									<a class="text-ec-primary hover:underline" href={resolve('/admin')}
+										>Lagerteam pflegen</a
+									>
+								</span>
+							{/if}
+						</span>
+					</label>
+
+					<label class="text-sm text-gray-600">
+						Farbe
+						<select
+							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+							value={meta.tag ?? ''}
+							onchange={(e) => patch({ tag: (e.currentTarget.value || null) as MealTag | null })}
+						>
+							<option value="">Automatisch ({TAG_LABELS[tag]})</option>
+							{#each MEAL_TAGS as t (t)}<option value={t}>{TAG_LABELS[t]}</option>{/each}
+						</select>
+						<span class="mt-1 flex items-center gap-1.5 text-xs text-gray-400">
+							<span class="h-2.5 w-2.5 rounded-full {TAG_STYLES[tag].swatch}"></span>
+							{meta.tag ? 'Selbst gewählt' : 'Aus dem Rezept übernommen'}
+						</span>
+					</label>
 				</div>
-
-				<label class="text-sm text-gray-600">
-					Gericht
-					<select
-						class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-						value={rid ?? ''}
-						onchange={(e) => setDish(e.currentTarget.value)}
-					>
-						<option value="">— kein Gericht —</option>
-						{#each options as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
-					</select>
-				</label>
-
-				<label class="text-sm text-gray-600">
-					Status
-					<select
-						class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-						value={meta.status}
-						onchange={(e) => patch({ status: e.currentTarget.value as MealStatus })}
-					>
-						{#each MEAL_STATUSES as s (s)}<option value={s}>{STATUS_LABELS[s]}</option>{/each}
-					</select>
-				</label>
-
-				<label class="text-sm text-gray-600">
-					Farbe
-					<select
-						class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-						value={meta.tag ?? ''}
-						onchange={(e) => patch({ tag: (e.currentTarget.value || null) as MealTag | null })}
-					>
-						<option value="">Automatisch ({TAG_LABELS[tag]})</option>
-						{#each MEAL_TAGS as t (t)}<option value={t}>{TAG_LABELS[t]}</option>{/each}
-					</select>
-					<span class="mt-1 flex items-center gap-1.5 text-xs text-gray-400">
-						<span class="h-2.5 w-2.5 rounded-full {TAG_STYLES[tag].swatch}"></span>
-						{meta.tag ? 'Selbst gewählt' : 'Aus dem Rezept übernommen'}
-					</span>
-				</label>
 			</div>
 		</div>
 
-		<div class="mt-5 grid gap-5 lg:grid-cols-2">
+		<div class="mt-5">
 			<!-- Personen & Zeit -->
 			<section class="ec-card p-5">
 				<h2 class="font-semibold text-gray-900">👥 Personen &amp; Zeit</h2>
@@ -269,54 +337,6 @@
 				{#each equip as w, i (i)}
 					<p class="mt-2 text-sm text-amber-800">⚠️ {w.message}</p>
 				{/each}
-			</section>
-
-			<!-- Verantwortlich -->
-			<section class="ec-card p-5">
-				<h2 class="font-semibold text-gray-900">🧑‍🍳 Verantwortlich</h2>
-				<p class="mt-0.5 text-xs text-gray-500">
-					Wer dieses Menü kocht — auswählbar sind alle, die auf dem Lager sind (unter «Lager»).
-				</p>
-				{#if session.members.length === 0}
-					<p class="mt-3 text-sm text-gray-500">
-						Noch niemand auf diesem Lager.
-						<a class="text-ec-primary hover:underline" href={resolve('/lager')}>Leute hinzufügen</a>
-					</p>
-				{:else}
-					<ul class="mt-3 flex flex-wrap gap-2">
-						{#each session.members as member (member.accountId)}
-							{@const on = meta.cooks.includes(member.accountId)}
-							<li>
-								<button
-									type="button"
-									class="flex items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1 text-sm {on
-										? 'border-ec-primary bg-ec-primary/10 text-gray-900'
-										: 'border-gray-200 text-gray-600 hover:bg-gray-50'}"
-									aria-pressed={on}
-									onclick={() => toggleCook(member.accountId)}
-								>
-									<span class="ec-avatar ec-avatar--sm">{initialsOf(memberLabel(member))}</span>
-									{memberLabel(member)}
-								</button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-
-				<div class="mt-4 border-t border-gray-100 pt-3">
-					<span class="rounded-full px-2 py-0.5 text-xs font-medium {STATUS_STYLES[meta.status]}">
-						{STATUS_LABELS[meta.status]}
-					</span>
-					<span class="ml-2 text-xs text-gray-500">
-						{#if meta.status === 'eingekauft'}
-							Alles für dieses Menü ist gekauft.
-						{:else if meta.status === 'nicht-geplant'}
-							Zählt weiter zum Einkauf, ist aber noch nicht entschieden.
-						{:else}
-							Standard: geplant, aber noch nicht eingekauft.
-						{/if}
-					</span>
-				</div>
 			</section>
 		</div>
 

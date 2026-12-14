@@ -19,11 +19,12 @@ test.beforeEach(async ({ context }) => {
 test('Programm importieren ergibt einen Menüplan', async ({ page }) => {
 	await seedCamp(page);
 
-	await page.getByRole('link', { name: /Menüplan/ }).click();
-	await expect(page).toHaveURL(/\/menu/);
+	// The camp's own tab opens the menu plan, the way eCamp's camp tab opens
+	// the camp — and it is where opening a camp lands in the first place.
+	await page.locator('header a[href="/menu"]').click();
+	await expect(page).toHaveURL(/\/menu$/);
 
-	// The list is the default view, the way eCamp opens on its activity list:
-	// one day header per programme day.
+	// The list is the overview: one day header per programme day.
 	await expect(page.getByRole('heading', { name: /^Tag \d+/ })).toHaveCount(14);
 
 	// Every core meal of the first day has a dish, not a placeholder. The rows
@@ -34,15 +35,25 @@ test('Programm importieren ergibt einen Menüplan', async ({ page }) => {
 
 	// The serving time comes from the programme's ES blocks.
 	await expect(firstDay.getByText('07:30 – 08:15')).toBeVisible();
+});
 
-	// Switching to the calendar shows the same fortnight as day columns.
-	await page.getByRole('button', { name: /Kalender/ }).click();
+test('Der Menüplan-Tab zeigt den Kalender', async ({ page }) => {
+	await seedCamp(page);
+
+	// «Menüplan» is eCamp's «Programm»: the calendar, on its own page.
+	await page.getByRole('link', { name: /Menüplan/ }).click();
+	await expect(page).toHaveURL(/\/kalender/);
+
+	// The same fortnight as day columns, headed the way eCamp heads them.
 	await expect(page.locator('.ec-grid__dayhead')).toHaveCount(14);
+
+	// And the blocks sit where the meals are served.
+	expect(await page.locator('.ec-block').count()).toBeGreaterThan(14);
 });
 
 test('Ein Menü öffnet seine Detailseite', async ({ page }) => {
 	await seedCamp(page);
-	await page.getByRole('link', { name: /Menüplan/ }).click();
+	await page.locator('header a[href="/menu"]').click();
 
 	// Clicking a row opens the meal — the one place a meal is edited.
 	await page.locator('#tag-0').getByRole('link').first().click();
@@ -63,21 +74,18 @@ test('Ein Menü öffnet seine Detailseite', async ({ page }) => {
 	await expect(page.locator('#tag-0').getByText('Eingekauft').first()).toBeVisible();
 });
 
-test('Ein Block im Kalender führt zu seinem Tag in der Liste', async ({ page }) => {
+test('Ein Block im Kalender öffnet das Menü', async ({ page }) => {
 	await seedCamp(page);
 	await page.getByRole('link', { name: /Menüplan/ }).click();
-	await page.getByRole('button', { name: /Kalender/ }).click();
 
-	// Clicking a block is how the calendar hands over to the list, which is
-	// where a meal is opened.
+	// As in eCamp: a block in the calendar is the activity, and clicking it
+	// goes straight to its page — no detour through the list.
 	await page
-		.getByRole('button', { name: /Birchermüesli|Zmorge/ })
+		.getByRole('button', { name: /Birchermüesli/ })
 		.first()
 		.click();
-	// Exact, or 'Tag 1' also matches 'Tag 10' through 'Tag 14'.
-	await expect(page.getByRole('heading', { name: 'Tag 1', exact: true })).toBeVisible();
-	// And the view really switched: the calendar is gone.
-	await expect(page.locator('.ec-grid__dayhead')).toHaveCount(0);
+	await expect(page).toHaveURL(/\/menu\/\d+\/zmorge/);
+	await expect(page.getByRole('heading', { name: 'Birchermüesli' })).toBeVisible();
 });
 
 test('Der Einkauf folgt aus dem Menüplan', async ({ page }) => {
@@ -112,7 +120,7 @@ test('Das Dossier ist druckbar und nennt die Notfallnummern', async ({ page }) =
 
 test('Die Personenzahl lässt sich nicht ins Absurde treiben', async ({ page }) => {
 	await seedCamp(page);
-	await page.goto('/lager');
+	await page.goto('/admin');
 
 	// Typing past the cap used to produce a headcount of a billion and a
 	// budget to match. HTML's `min`/`max` only block stepping and submitting,

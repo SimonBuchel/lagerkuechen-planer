@@ -112,10 +112,11 @@
 	 * becomes a build error instead of a 404.
 	 */
 	const links = [
-		{ href: '/menu', key: 'nav.menu' },
+		{ href: '/kalender', key: 'nav.menu' },
 		{ href: '/einkauf', key: 'nav.einkauf' },
 		{ href: '/dossier', key: 'nav.dossier' },
-		{ href: '/import', key: 'nav.import' }
+		{ href: '/import', key: 'nav.import' },
+		{ href: '/admin', key: 'nav.admin' }
 	] as const;
 
 	/**
@@ -125,14 +126,24 @@
 	 */
 	const NAV_ICONS: Record<string, string> = {
 		'/import': '📥',
-		'/lager': '🏕️',
-		'/menu': '📅',
+		'/menu': '🏕️',
+		'/kalender': '📅',
 		'/einkauf': '🛒',
-		'/dossier': '📖'
+		'/dossier': '📖',
+		'/admin': '⚙️'
 	};
 
 	/** The routes that are inside a camp, as opposed to around it. */
-	const CAMP_ROUTES = ['/lager', '/menu', '/einkauf', '/dossier', '/import'];
+	const CAMP_ROUTES = ['/admin', '/menu', '/kalender', '/einkauf', '/dossier', '/import'];
+
+	/**
+	 * The camp's own tab is current on the menu list and on a single meal.
+	 *
+	 * A meal is a page of the menu, not a section of its own, so the tab it
+	 * came from stays marked while it is open — the same way eCamp keeps the
+	 * camp tab lit while an activity is open.
+	 */
+	const onCampTab = $derived(page.url.pathname.startsWith('/menu'));
 
 	/**
 	 * Whether to show the camp's section tabs.
@@ -143,7 +154,9 @@
 	 * in this browser should not put five camp tabs on the sign-in page or on
 	 * the privacy policy.
 	 */
-	const inCamp = $derived(session.program !== null && CAMP_ROUTES.includes(page.url.pathname));
+	const inCamp = $derived(
+		session.program !== null && CAMP_ROUTES.some((r) => page.url.pathname.startsWith(r))
+	);
 
 	/** Initials for the avatar: from the signed-in address, else the app's own. */
 	const avatar = $derived(data.email ? (data.email.slice(0, 2).toUpperCase() ?? 'LK') : 'LK');
@@ -171,10 +184,10 @@
 			{#if inCamp}
 				<!-- The open camp, named, as eCamp names the camp you are in. -->
 				<a
-					href={resolve('/lager')}
-					aria-current={page.url.pathname === '/lager' ? 'page' : undefined}
+					href={resolve('/menu')}
+					aria-current={onCampTab ? 'page' : undefined}
 					class="flex max-w-[14rem] shrink-0 items-center gap-1.5 px-3 text-sm whitespace-nowrap
-						{page.url.pathname === '/lager' ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}"
+						{onCampTab ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}"
 				>
 					<span aria-hidden="true" class="text-base">🏕️</span>
 					<span class="truncate">{session.campName ?? tr('nav.lager')}</span>

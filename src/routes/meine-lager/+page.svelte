@@ -162,6 +162,6 @@
 	<p class="mt-4 text-xs text-white/60">
 		Jede Änderung wird automatisch gespeichert — Programm, Rahmen und Menüplan. Allergieangaben sind
 		pseudonymisiert und werden 90 Tage nach Lagerende automatisch entfernt. Umbenennen und Löschen
-		findest du im Lager selbst, unter «Lager».
+		findest du im Lager selbst, unter «Admin».
 	</p>
 </div>

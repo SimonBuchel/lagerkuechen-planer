@@ -4,40 +4,25 @@
 	import {
 		autoAssign,
 		buildPlan,
-		CORE_SLOTS,
-		MENU_SLOTS,
 		recipeById,
 		recipesForSlot,
 		SLOT_LABELS,
 		type AutoAssignOptions
 	} from '$lib/menu/plan';
-	import { scaleRecipe } from '$lib/recipes/scale';
-	import { checkEquipment } from '$lib/quantities/kessel';
-	import { evaluateMeal } from '$lib/allergens/evaluate';
 	import { habitLabel } from '$lib/diet/habits';
-	import { recipeFit } from '$lib/menu/fit';
 	import { totalHeadcount } from '$lib/quantities/scale';
 	import { planOptionsFor, ruleHitsFor } from '$lib/menu/autoplan';
-	import { mealGapWarnings, varietyWarnings } from '$lib/rules/checks';
+	import { varietyWarnings } from '$lib/rules/checks';
 	import { computeBudget } from '$lib/budget/budget';
-	import {
-		CAMP_TYPE_LABELS,
-		SEASON_LABELS,
-		mealDietStatus,
-		sortRecipesSmart,
-		vegiShare
-	} from '$lib/menu/diet';
+	import { CAMP_TYPE_LABELS, SEASON_LABELS, sortRecipesSmart, vegiShare } from '$lib/menu/diet';
 	import { buildRecipeCatalog, type AiAssignment, type AiPlanInput } from '$lib/menu/ai';
 	import { page } from '$app/state';
 	import MealRow from './MealRow.svelte';
-	import { readMeta, type MealMeta, type MealTag } from '$lib/menu/meta';
+	import { buildDayViews, mealOrdinal, visibleMeals } from './days';
+	import { effectiveTag, readMeta, type MealMeta, type MealTag } from '$lib/menu/meta';
 	import type { CampMember } from '$lib/client/camps';
 	import type { MealView } from './types';
-	import { mealTimeFor } from '$lib/menu/times';
-	import MenuGrid from './MenuGrid.svelte';
-	import { readJson, writeJson } from '$lib/storage/local';
-	import type { ActivityLevel } from '$lib/quantities/types';
-	import type { MealSlot, RuleHit } from '$lib/rules/types';
+	import type { MealSlot } from '$lib/rules/types';
 
 	const program = $derived(session.program);
 	const plan = $derived(session.plan);
@@ -62,12 +47,6 @@
 			ensurePlan();
 		}
 	});
-
-	function activityForDay(hits: RuleHit[]): ActivityLevel {
-		if (hits.some((h) => h.ruleId === 'wanderung')) return 'sport';
-		if (hits.some((h) => h.ruleId === 'lagerbau')) return 'bau';
-		return ctx.activity;
-	}
 
 	// Add an optional meal (Zvieri/Dessert/Snack) to a single day on demand.
 	function addSlot(dayIndex: number, slot: MealSlot) {
@@ -101,36 +80,8 @@
 		);
 	});
 
-	function mealTimes(dayIndex: number): string[] {
-		return (program?.days[dayIndex]?.blocks ?? [])
-			.filter((b) => b.category === 'ES' && b.start)
-			.map((b) => b.start as string);
-	}
-
-	// Everything shown per day/meal, computed once.
-	const VIEW_KEY = 'menu-view';
-
-	/**
-	 * The list is the overview and the default, the way eCamp opens on its
-	 * activity list. The calendar answers a narrower question — when is there
-	 * a gap between two meals — and is one click away.
-	 */
-	let view = $state<'kalender' | 'liste'>('liste');
-	$effect(() => {
-		const stored = readJson<string>(VIEW_KEY, (v): v is string => typeof v === 'string');
-		if (stored === 'liste' || stored === 'kalender') view = stored;
-	});
-
-	/**
-	 * The colour a row carries: the kitchen's own label if it set one, and
-	 * otherwise what the recipe is. Most meals never need the override.
-	 */
 	function tagFor(dayIndex: number, meal: MealView): MealTag {
-		const own = readMeta(plan, dayIndex, meal.slot).tag;
-		if (own) return own;
-		if (meal.diet?.profile === 'vegan') return 'vegan';
-		if (meal.diet?.profile === 'vegetarian') return 'vegi';
-		return 'normal';
+		return effectiveTag(readMeta(plan, dayIndex, meal.slot), meal.diet?.profile ?? null);
 	}
 
 	/** Who is responsible for a meal, in the order the camp lists its people. */
@@ -138,72 +89,7 @@
 		return session.members.filter((m) => meta.cooks.includes(m.accountId));
 	}
 
-	function setView(next: 'kalender' | 'liste') {
-		view = next;
-		writeJson(VIEW_KEY, next);
-	}
-
-	/**
-	 * Clicking a block in the calendar opens that day in the list, where the
-	 * dish can be changed. Two views, one editor: a second editor inside the
-	 * block would be a second place for the same bug to live.
-	 */
-	function pickFromGrid(dayIndex: number) {
-		setView('liste');
-		// After the list has rendered, bring the day into view.
-		requestAnimationFrame(() => {
-			document.getElementById(`tag-${dayIndex}`)?.scrollIntoView({ block: 'center' });
-		});
-	}
-
-	const days = $derived.by(() => {
-		if (!program || !plan) return [];
-		return plan.days.map((d, i) => {
-			const activity = activityForDay(ruleHits[i] ?? []);
-			const meals = MENU_SLOTS.map((slot) => {
-				const rid = d.slots[slot];
-				const recipe = recipeById(rid) ?? null;
-				const effects = (ruleHits[i] ?? []).flatMap((h) =>
-					h.effects.filter((e) => e.slot === slot).map((e) => ({ reason: e.reason, rule: h.label }))
-				);
-				const scaled = recipe
-					? scaleRecipe(recipe, {
-							groups: ctx.groups,
-							activity,
-							diet: ctx.diet,
-							isFirstDay: i === 0
-						})
-					: null;
-				const diet = recipe ? mealDietStatus(recipe, vegi) : null;
-				const allergens = scaled
-					? evaluateMeal(
-							scaled.ingredients.map((x) => ({ name: x.name, allergens: x.allergens })),
-							ctx.allergies
-						)
-					: null;
-				// An empty list rather than null: "no warnings" and "nothing to check"
-				// look the same to the card, and the caller has one case fewer.
-				const equip = scaled ? checkEquipment(scaled.cooking, ctx.equipment) : [];
-				const core = (CORE_SLOTS as readonly MealSlot[]).includes(slot);
-				// Allergen *and* habit conflicts, the same measure the planner sorts by.
-				const fit = recipe ? recipeFit(recipe, ctx.allergies) : null;
-				// When the programme serves it — a cook plans backwards from that.
-				const time = mealTimeFor(program?.days[i], slot);
-				return { slot, rid, recipe, scaled, diet, allergens, equip, effects, core, fit, time };
-			});
-			const notes = (ruleHits[i] ?? []).flatMap((h) =>
-				h.effects.filter((e) => !e.slot).map((e) => ({ reason: e.reason, rule: h.label }))
-			);
-			return {
-				index: i,
-				date: d.date,
-				activity,
-				meals,
-				notes,
-				gaps: mealGapWarnings(mealTimes(i))
-			};
-		});
-	});
+	const days = $derived(buildDayViews(program, plan, ctx, ruleHits));
 
 	const largestKettle = $derived(
 		ctx.equipment.kesselLiter.length ? Math.max(...ctx.equipment.kesselLiter) : 0
@@ -318,7 +204,7 @@
 				</div>
 			{/if}
 			<div class="ml-auto flex flex-wrap gap-2">
-				<a href={resolve('/lager')} class="ec-btn ec-btn--outlined">Lager anpassen</a>
+				<a href={resolve('/admin')} class="ec-btn ec-btn--outlined">⚙️ Admin</a>
 				{#if aiConfigured}
 					<button
 						class="rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-semibold text-gray-900 hover:bg-amber-300 disabled:opacity-50"
@@ -344,11 +230,11 @@
 			</div>
 		{/if}
 
-		<p class="mt-3 text-sm text-gray-500">
+		<p class="mt-3 text-sm text-white/75">
 			Mengen gelten <strong>pro Person</strong> und sind auf {heads} Personen hochgerechnet. Jede Zuteilung
 			ist ein Vorschlag – klick ein Menü an, um es zu ändern.
 			<br />
-			<span class="text-gray-400">
+			<span class="text-white/55">
 				Küche: {ctx.campType === 'zelt' ? 'Zeltlager' : 'Hauslager'} ·
 				{ctx.equipment.backofen ? 'mit Ofen' : 'ohne Ofen'} · grösster Kessel {largestKettle} l
 			</span>
@@ -375,41 +261,11 @@
 			</ul>
 		{/if}
 
-		<div class="mt-6 flex gap-1">
-			<button
-				class="ec-btn {view === 'liste' ? 'ec-btn--primary' : 'ec-btn--outlined'}"
-				aria-pressed={view === 'liste'}
-				onclick={() => setView('liste')}>☰ Liste</button
-			>
-			<button
-				class="ec-btn {view === 'kalender' ? 'ec-btn--primary' : 'ec-btn--outlined'}"
-				aria-pressed={view === 'kalender'}
-				onclick={() => setView('kalender')}>📅 Kalender</button
-			>
-		</div>
-
-		{#if view === 'kalender'}
-			<div class="mt-4">
-				<MenuGrid
-					days={days.map((day) => ({
-						index: day.index,
-						label: day.date ? `Tag ${day.index + 1} · ${day.date}` : `Tag ${day.index + 1}`,
-						meals: day.meals
-					}))}
-					onpick={pickFromGrid}
-				/>
-			</div>
-			<p class="mt-2 text-xs text-white/60">
-				Ein Block zeigt, wann gegessen wird. Klick darauf wechselt zur Liste, wo sich das Gericht
-				ändern lässt.
-			</p>
-		{/if}
-
 		<!--
 			The list, in eCamp's shape: one card, a grey header per day, and a
 			row per meal. Clicking a row opens the meal; nothing is edited here.
 		-->
-		<div class="ec-card mt-4" class:hidden={view === 'kalender'}>
+		<div class="ec-card mt-6">
 			{#each days as day (day.index)}
 				<section id="tag-{day.index}">
 					<header
@@ -440,12 +296,12 @@
 					{/if}
 
 					<ul class="divide-y divide-gray-100">
-						{#each day.meals.filter((m) => m.core || m.recipe) as m, i (m.slot)}
+						{#each visibleMeals(day) as m (m.slot)}
 							<li>
 								<MealRow
 									meal={m}
 									dayIndex={day.index}
-									ordinal={i + 1}
+									ordinal={mealOrdinal(plan, day.index, m.slot)}
 									meta={readMeta(plan, day.index, m.slot)}
 									tag={tagFor(day.index, m)}
 									cooks={cooksFor(readMeta(plan, day.index, m.slot))}
