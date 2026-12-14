@@ -104,6 +104,28 @@ export function startAutosave(enabled: () => boolean): void {
 		timer = setTimeout(() => void flush(), SAVE_DELAY_MS);
 	}
 
+	/**
+	 * Everything that counts as a change, as one string.
+	 *
+	 * Reading the whole camp is also what subscribes to it when this runs
+	 * inside the effect: a shallow read would miss a changed meal three
+	 * levels down. Called from `flush` it is just a comparison key.
+	 *
+	 * The name and the place are in here because they are edited like any
+	 * other setting now. Leaving them out meant a rename showed up in the
+	 * navigation bar and nowhere else.
+	 */
+	function fingerprint(): string {
+		return JSON.stringify([
+			session.program,
+			session.plan,
+			session.context,
+			session.campName,
+			session.campPlace,
+			dirt.revision
+		]);
+	}
+
 	async function flush(): Promise<void> {
 		timer = null;
 		if (inFlight) {
@@ -146,6 +168,12 @@ export function startAutosave(enabled: () => boolean): void {
 		saveState.status = 'saved';
 		saveState.error = null;
 
+		// Writing the server's answer back changes the name — a camp that
+		// had none now has the derived one. That is a change like any other
+		// as far as the watcher is concerned, so the baseline moves with it
+		// rather than letting the app save its own echo.
+		baseline = fingerprint();
+
 		if (changedWhileSaving) {
 			changedWhileSaving = false;
 			schedule();
@@ -168,15 +196,7 @@ export function startAutosave(enabled: () => boolean): void {
 	$effect(() => {
 		const on = enabled();
 
-		// Reading the whole camp is what subscribes to it: a shallow read
-		// would miss a changed meal three levels down. It is also the exact
-		// string the comparison below needs, so nothing is serialized twice.
-		const fingerprint = JSON.stringify([
-			session.program,
-			session.plan,
-			session.context,
-			dirt.revision
-		]);
+		const current = fingerprint();
 
 		if (!session.program) {
 			saveState.status = 'off';
@@ -190,17 +210,17 @@ export function startAutosave(enabled: () => boolean): void {
 		}
 
 		if (baseline === null) {
-			baseline = fingerprint;
+			baseline = current;
 			// A camp with an id arrived from the server and matches it. One
 			// without has never been saved, so fall through and create it.
 			if (session.campId) {
 				saveState.status = 'saved';
 				return;
 			}
-		} else if (fingerprint === baseline) {
+		} else if (current === baseline) {
 			return;
 		} else {
-			baseline = fingerprint;
+			baseline = current;
 		}
 
 		saveState.status = 'pending';
