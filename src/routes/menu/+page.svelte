@@ -18,8 +18,19 @@
 	import { buildRecipeCatalog, type AiAssignment, type AiPlanInput } from '$lib/menu/ai';
 	import { page } from '$app/state';
 	import MealRow from './MealRow.svelte';
-	import { buildDayViews, mealOrdinal, visibleMeals } from './days';
-	import { effectiveTag, readMeta, type MealMeta, type MealTag } from '$lib/menu/meta';
+	import { buildDayViews, mealOrdinal, visibleMeals, type DayView } from './days';
+	import { EMPTY_FILTER, filterIsEmpty, matchesFilter, type MenuFilter } from './filter';
+	import { memberLabel } from '$lib/members';
+	import {
+		MEAL_STATUSES,
+		MEAL_TAGS,
+		STATUS_LABELS,
+		TAG_LABELS,
+		effectiveTag,
+		readMeta,
+		type MealMeta,
+		type MealTag
+	} from '$lib/menu/meta';
 	import type { CampMember } from '$lib/client/camps';
 	import type { MealView } from './types';
 	import type { MealSlot } from '$lib/rules/types';
@@ -80,6 +91,29 @@
 		);
 	});
 
+	/**
+	 * What the list is narrowed to.
+	 *
+	 * Not persisted: a filter is a question you are asking right now, and a
+	 * plan that comes back filtered tomorrow is a plan with meals missing.
+	 */
+	let filter = $state<MenuFilter>({ ...EMPTY_FILTER });
+
+	let menuOpen = $state(false);
+
+	/** The signed-in account, so "nur meine" needs no account picker. */
+	const me = $derived(session.members.find((m) => m.email === page.data.email)?.accountId ?? null);
+
+	/** The day's meals that survive the filter — and whether any did. */
+	function shownMeals(day: DayView): MealView[] {
+		if (filterIsEmpty(filter)) return visibleMeals(day);
+		return visibleMeals(day).filter(
+			(m) =>
+				m.recipe !== null &&
+				matchesFilter(filter, readMeta(plan, day.index, m.slot), tagFor(day.index, m))
+		);
+	}
+
 	function tagFor(dayIndex: number, meal: MealView): MealTag {
 		return effectiveTag(readMeta(plan, dayIndex, meal.slot), meal.diet?.profile ?? null);
 	}
@@ -90,6 +124,9 @@
 	}
 
 	const days = $derived(buildDayViews(program, plan, ctx, ruleHits));
+
+	/** How many meals the filter leaves, so an empty result can say so. */
+	const matches = $derived(days.reduce((n, day) => n + shownMeals(day).length, 0));
 
 	const largestKettle = $derived(
 		ctx.equipment.kesselLiter.length ? Math.max(...ctx.equipment.kesselLiter) : 0
@@ -175,90 +212,153 @@
 			<a href={resolve('/import')} class="ec-btn ec-btn--primary mt-4 inline-flex">Zum Import →</a>
 		</div>
 	{:else if plan}
-		<!-- Summary bar -->
-		<div class="ec-card flex flex-wrap items-center gap-6 p-4">
-			<div>
-				<div class="text-xl font-semibold">{heads}</div>
-				<div class="text-[10px] tracking-wide text-black/60 uppercase">Personen</div>
-			</div>
-			<div>
-				<div class="text-xl font-semibold">{ctx.diet.vegetarisch}</div>
-				<div class="text-[10px] tracking-wide text-black/60 uppercase">Vegetarisch</div>
-			</div>
-			<div>
-				<div class="text-xl font-semibold">{ctx.diet.vegan}</div>
-				<div class="text-[10px] tracking-wide text-black/60 uppercase">Vegan</div>
-			</div>
-			{#if budget}
-				<div>
-					<div
-						class="text-xl font-semibold {budget.plannedPerPersonDay <= budget.targetPerPersonDay
-							? 'text-ec-success'
-							: 'text-ec-warning'}"
+		<!--
+			The plan's own title bar, as eCamp heads its programme: what this
+			is, which camp, and a ⋮ for what acts on the whole plan. The row
+			of five buttons that used to sit here is in that menu now.
+		-->
+		<div class="ec-card relative flex items-center gap-3 px-4 py-2.5">
+			<h1 class="text-lg font-semibold text-gray-900">Menüplan</h1>
+			<span class="flex-1 truncate text-center text-sm text-gray-600">
+				{session.campName ?? 'Lager'}
+			</span>
+			<a href={resolve('/einkauf')} class="ec-btn ec-btn--success">Einkauf →</a>
+			<button
+				type="button"
+				class="rounded-full px-2 py-1 text-lg leading-none text-gray-500 hover:bg-gray-100"
+				aria-label="Menü"
+				aria-expanded={menuOpen}
+				onclick={() => (menuOpen = !menuOpen)}>⋮</button
+			>
+			{#if menuOpen}
+				<button
+					type="button"
+					class="fixed inset-0 z-10 cursor-default"
+					aria-label="Menü schliessen"
+					onclick={() => (menuOpen = false)}
+				></button>
+				<div
+					class="ec-card absolute top-full right-2 z-20 mt-1 w-64 overflow-hidden py-1 shadow-lg"
+					role="menu"
+				>
+					<a
+						href={resolve('/kalender')}
+						class="block px-4 py-2 text-sm hover:bg-gray-50"
+						role="menuitem">📅 Als Kalender zeigen</a
 					>
-						CHF {budget.plannedPerPersonDay.toFixed(2)}
-					</div>
-					<div class="text-[10px] tracking-wide text-black/60 uppercase">
-						geplant/Pers./Tag · Ziel {budget.targetPerPersonDay}
-					</div>
+					<button
+						type="button"
+						class="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
+						role="menuitem"
+						onclick={() => {
+							menuOpen = false;
+							regenerate();
+						}}>↻ Neu vorschlagen</button
+					>
+					{#if aiConfigured}
+						<button
+							type="button"
+							class="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50 disabled:opacity-50"
+							role="menuitem"
+							disabled={aiLoading}
+							onclick={() => {
+								menuOpen = false;
+								smartPlan();
+							}}>{aiLoading ? 'KI plant …' : '✨ Smart-Plan (KI)'}</button
+						>
+					{/if}
+					<a
+						href={resolve('/admin')}
+						class="block px-4 py-2 text-sm hover:bg-gray-50"
+						role="menuitem">⚙️ Admin</a
+					>
+					<div class="my-1 border-t border-gray-100"></div>
+					<button
+						type="button"
+						class="block w-full px-4 py-2 text-left text-sm text-ec-error hover:bg-gray-50"
+						role="menuitem"
+						onclick={() => {
+							menuOpen = false;
+							clearAll();
+						}}>Menüplan leeren</button
+					>
 				</div>
 			{/if}
-			<div class="ml-auto flex flex-wrap gap-2">
-				<a href={resolve('/admin')} class="ec-btn ec-btn--outlined">⚙️ Admin</a>
-				{#if aiConfigured}
-					<button
-						class="rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-semibold text-gray-900 hover:bg-amber-300 disabled:opacity-50"
-						onclick={smartPlan}
-						disabled={aiLoading}
-						title="Menüplan von Claude nach Programm, Ernährung und Allergien optimieren"
-						>{aiLoading ? 'KI plant …' : '✨ Smart-Plan (KI)'}</button
-					>
-				{/if}
-				<button class="ec-btn ec-btn--outlined" onclick={regenerate}>Neu vorschlagen</button>
-				<button class="ec-btn ec-btn--outlined" onclick={clearAll}>Leeren</button>
-				<a
-					href={resolve('/einkauf')}
-					class="rounded-lg bg-ec-success px-3 py-1.5 text-sm font-semibold hover:brightness-95"
-					>Einkauf & Budget →</a
+		</div>
+
+		<!--
+			The questions a leader asks of forty meals: what am I cooking,
+			what is still not bought, which of these are vegetarian.
+		-->
+		<div class="ec-card mt-3 flex flex-wrap items-center gap-2 px-4 py-2.5 text-sm">
+			{#if me}
+				<button
+					class="rounded-full px-3 py-1 text-sm font-medium {filter.cook === me
+						? 'bg-ec-primary text-white'
+						: 'bg-gray-100 text-gray-600 hover:bg-gray-200'}"
+					onclick={() => (filter.cook = filter.cook === me ? null : me)}>Nur meine</button
 				>
-			</div>
+			{/if}
+			<select
+				class="rounded-lg border-gray-300 py-1 text-sm"
+				aria-label="Verantwortlich"
+				bind:value={filter.cook}
+			>
+				<option value={null}>Alle Verantwortlichen</option>
+				{#each session.members as m (m.accountId)}
+					<option value={m.accountId}>{memberLabel(m)}</option>
+				{/each}
+			</select>
+			<select
+				class="rounded-lg border-gray-300 py-1 text-sm"
+				aria-label="Status"
+				bind:value={filter.status}
+			>
+				<option value={null}>Jeder Status</option>
+				{#each MEAL_STATUSES as st (st)}<option value={st}>{STATUS_LABELS[st]}</option>{/each}
+			</select>
+			<select
+				class="rounded-lg border-gray-300 py-1 text-sm"
+				aria-label="Art"
+				bind:value={filter.tag}
+			>
+				<option value={null}>Jede Art</option>
+				{#each MEAL_TAGS as t (t)}<option value={t}>{TAG_LABELS[t]}</option>{/each}
+			</select>
+			{#if !filterIsEmpty(filter)}
+				<span class="text-xs text-gray-500">{matches} Menü{matches === 1 ? '' : 's'}</span>
+				<button
+					class="ec-btn ec-btn--text ml-auto text-xs"
+					onclick={() => (filter = { ...EMPTY_FILTER })}>Filter aufheben</button
+				>
+			{:else}
+				<span class="ml-auto text-xs text-gray-400">
+					{heads} Personen · {ctx.diet.vegetarisch} vegetarisch · {ctx.diet.vegan} vegan{#if budget}
+						· CHF {budget.plannedPerPersonDay.toFixed(2)}/Pers./Tag{/if}
+				</span>
+			{/if}
 		</div>
 
 		{#if aiError}
-			<div class="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-				{aiError}
-			</div>
+			<div class="ec-card mt-3 px-4 py-2.5 text-sm text-ec-error" role="status">{aiError}</div>
 		{/if}
 
-		<p class="mt-3 text-sm text-white/75">
-			Mengen gelten <strong>pro Person</strong> und sind auf {heads} Personen hochgerechnet. Jede Zuteilung
-			ist ein Vorschlag – klick ein Menü an, um es zu ändern.
-			<br />
-			<span class="text-white/55">
-				Küche: {ctx.campType === 'zelt' ? 'Zeltlager' : 'Hauslager'} ·
-				{ctx.equipment.backofen ? 'mit Ofen' : 'ohne Ofen'} · grösster Kessel {largestKettle} l
-			</span>
-			{#if equipIssues > 0}
-				<span class="font-medium text-red-600"
-					>· {equipIssues} Gericht(e) mit Ausstattungs-Hinweis</span
-				>
-			{/if}
-			{#if aiConfigured}
-				<span class="text-gray-400">Mit «✨ Smart-Plan (KI)» optimiert Claude die Auswahl.</span>
-			{/if}
+		<p class="mt-3 text-xs text-white/55">
+			{ctx.campType === 'zelt' ? 'Zeltlager' : 'Hauslager'} ·
+			{ctx.equipment.backofen ? 'mit Ofen' : 'ohne Ofen'} · grösster Kessel {largestKettle} l{#if equipIssues > 0}
+				· <span class="font-medium text-ec-warning"
+					>{equipIssues} Gericht{equipIssues === 1 ? '' : 'e'} passt nicht zur Ausstattung</span
+				>{/if}
 		</p>
 
-		{#if variety.length}
-			<ul
-				class="mt-3 space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-			>
+		{#if variety.length && filterIsEmpty(filter)}
+			<div class="ec-card mt-3 flex flex-wrap gap-1.5 px-4 py-2.5">
 				{#each variety as v (`${v.day}-${v.dish}`)}
-					<li>
-						⚠️ «{recipeById(v.dish)?.name ?? v.dish}» wiederholt sich innerhalb von 4 Tagen (Tag {v.clashesWith +
-							1} → Tag {v.day + 1}).
-					</li>
+					<span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs text-amber-800">
+						{recipeById(v.dish)?.name ?? v.dish}: Tag {v.clashesWith + 1} und Tag {v.day + 1}
+					</span>
 				{/each}
-			</ul>
+			</div>
 		{/if}
 
 		<!--
@@ -287,16 +387,21 @@
 					</header>
 
 					{#if day.notes.length || day.gaps.length}
-						<div class="border-b border-gray-50 px-4 py-2 text-xs text-amber-800">
-							{#each day.notes as n, i (i)}<div>
-									💡 {n.reason} <span class="text-amber-400">({n.rule})</span>
-								</div>{/each}
-							{#each day.gaps as g, i (i)}<div>⚠️ {g}</div>{/each}
+						<div class="flex flex-wrap gap-1.5 border-b border-gray-50 px-4 py-1.5">
+							{#each day.gaps as g, i (i)}
+								<span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">{g}</span>
+							{/each}
+							{#each day.notes as n, i (i)}
+								<span
+									class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600"
+									title={n.rule}>{n.reason}</span
+								>
+							{/each}
 						</div>
 					{/if}
 
 					<ul class="divide-y divide-gray-100">
-						{#each visibleMeals(day) as m (m.slot)}
+						{#each shownMeals(day) as m (m.slot)}
 							<li>
 								<MealRow
 									meal={m}
@@ -310,7 +415,11 @@
 						{/each}
 					</ul>
 
-					{#if day.meals.some((m) => !m.core && !m.recipe)}
+					{#if !filterIsEmpty(filter) && shownMeals(day).length === 0}
+						<p class="px-4 py-2 text-xs text-gray-400">Kein Menü passt zum Filter.</p>
+					{/if}
+
+					{#if filterIsEmpty(filter) && day.meals.some((m) => !m.core && !m.recipe)}
 						<div class="flex flex-wrap items-center gap-2 border-t border-gray-100 px-4 py-2">
 							<span class="text-xs text-gray-400">Ergänzen:</span>
 							{#each day.meals.filter((m) => !m.core && !m.recipe) as m (m.slot)}

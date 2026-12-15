@@ -28,8 +28,11 @@ export function mealGapWarnings(mealTimes: string[]): string[] {
 	for (let i = 1; i < minutes.length; i++) {
 		const gapH = (minutes[i] - minutes[i - 1]) / 60;
 		if (gapH > MAX_MEAL_GAP_HOURS) {
+			// Stated, not advised. The plan says what it is; what to do about
+			// it is the kitchen's call, and a sentence telling them to add a
+			// Zvieri reads like a machine that thinks it knows the camp.
 			warnings.push(
-				`Über ${MAX_MEAL_GAP_HOURS} h zwischen ${toHHMM(minutes[i - 1])} und ${toHHMM(minutes[i])} – Zvieri einplanen.`
+				`${toHHMM(minutes[i - 1])}–${toHHMM(minutes[i])} ohne Essen (${Math.round((minutes[i] - minutes[i - 1]) / 60)} h)`
 			);
 		}
 	}
