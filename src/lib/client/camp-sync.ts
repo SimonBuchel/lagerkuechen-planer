@@ -133,4 +133,5 @@ export function restore(
 export async function refreshMembers(campId: string): Promise<void> {
 	const result = await listMembers(campId);
 	session.members = result.ok ? result.value.members : [];
+	session.invitations = result.ok ? result.value.invitations : [];
 }

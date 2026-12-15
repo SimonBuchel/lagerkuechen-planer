@@ -154,3 +154,34 @@ CREATE INDEX IF NOT EXISTS idx_camp_members_account ON camp_members(account_id);
 -- (Kapitel 8). Ohne ihn zeigt die App den Teil der Adresse vor dem @, damit
 -- eine Liste nie leer bleibt.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS display_name text;
+
+-- ---------------------------------------------------------------------------
+-- Einladungen an Adressen ohne Konto
+-- ---------------------------------------------------------------------------
+-- Bisher konnte nur dazugenommen werden, wer sich schon angemeldet hatte —
+-- was bedeutete, dass man der Person zuerst von Hand schreiben musste, sie
+-- solle sich registrieren. Jetzt geht die Mail von hier aus.
+--
+-- Eigene Tabelle statt einer Zeile in camp_members mit leerer account_id:
+-- camp_members hat (camp_id, account_id) als Primaerschluessel, und eine
+-- Einladung ist ohnehin etwas anderes als eine Mitgliedschaft. Angenommene
+-- Einladungen wandern hinueber und werden hier geloescht.
+--
+-- Gespeichert wird nur der Hash des Schluessels, wie bei einem Passwort: wer
+-- die Datenbank liest, soll damit kein Lager betreten koennen.
+CREATE TABLE IF NOT EXISTS camp_invitations (
+	id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+	camp_id    uuid NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
+	email      text NOT NULL,
+	role       text NOT NULL DEFAULT 'kueche' CHECK (role IN ('leitung', 'kueche')),
+	key_hash   text NOT NULL UNIQUE,
+	invited_by uuid REFERENCES accounts(id) ON DELETE SET NULL,
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Eine offene Einladung pro Adresse und Lager; eine zweite ersetzt die erste.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_camp_invitations_unique
+	ON camp_invitations(camp_id, lower(email));
+
+-- Fuer "welche Einladungen warten auf mich?" nach der Registrierung.
+CREATE INDEX IF NOT EXISTS idx_camp_invitations_email ON camp_invitations(lower(email));

@@ -10,7 +10,7 @@ import { planIsStale, suggestPlan } from '$lib/menu/autoplan';
 import type { MenuPlan } from '$lib/menu/plan';
 import type { CampType, Season } from '$lib/menu/diet';
 import type { AllergyProfile } from '$lib/allergens/types';
-import type { CampMember } from '$lib/server/camps';
+import type { CampInvitation, CampMember } from '$lib/server/camps';
 import type {
 	ActivityLevel,
 	DietComposition,
@@ -68,6 +68,8 @@ export const session = $state<{
 	 * list, and membership is not the browser's to decide.
 	 */
 	members: CampMember[];
+	/** Invitations sent but not yet accepted. Server truth, like the members. */
+	invitations: CampInvitation[];
 }>({
 	program: null,
 	plan: null,
@@ -75,7 +77,8 @@ export const session = $state<{
 	campName: null,
 	campPlace: null,
 	campId: null,
-	members: []
+	members: [],
+	invitations: []
 });
 
 /** Closes the open camp, so the app is back at the camp list. */
@@ -86,6 +89,7 @@ export function closeCamp(): void {
 	session.campPlace = null;
 	session.campId = null;
 	session.members = [];
+	session.invitations = [];
 }
 
 /**

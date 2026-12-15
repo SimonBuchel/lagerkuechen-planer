@@ -13,7 +13,14 @@
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { addMember, listMembers } from '$lib/server/camps';
+import {
+	addMember,
+	campNameFor,
+	inviteToCamp,
+	listInvitations,
+	listMembers
+} from '$lib/server/camps';
+import { sendCampInvitation } from '$lib/server/mail';
 import { isCampRole } from '$lib/camps/roles';
 import { clientKey, RateLimiter } from '$lib/server/ratelimit';
 import { noDatabase, readJsonBody, requireAccount } from '../../_guard';
@@ -28,13 +35,52 @@ export const GET: RequestHandler = async ({ cookies, params }) => {
 	if (!account.ok) return account.response;
 
 	const result = await listMembers(account.value.id, params.id);
-	if (result.ok) return json({ members: result.value });
-	return result.error === 'no-database'
-		? noDatabase()
-		: json({ error: 'Lager nicht gefunden.' }, { status: 404 });
+	if (!result.ok) {
+		return result.error === 'no-database'
+			? noDatabase()
+			: json({ error: 'Lager nicht gefunden.' }, { status: 404 });
+	}
+	// Invitations ride along: a team list that shows only the people who
+	// already said yes is a list somebody invites the same person twice from.
+	const pending = await listInvitations(account.value.id, params.id);
+	return json({ members: result.value, invitations: pending.ok ? pending.value : [] });
 };
 
-export const POST: RequestHandler = async ({ cookies, params, request, getClientAddress }) => {
+/**
+ * Invites an address with no account, and reports the link.
+ *
+ * The link comes back to the inviter as well as going out by mail. Mail is
+ * not configured everywhere (and a mail that silently fails looks exactly
+ * like one that arrived), so the person who clicked «Hinzufügen» can always
+ * pass the link on themselves.
+ */
+async function inviteInstead(
+	accountId: string,
+	campId: string,
+	email: string,
+	role: unknown,
+	url: URL
+) {
+	const invited = await inviteToCamp(accountId, campId, email, isCampRole(role) ? role : 'kueche');
+	if (!invited.ok) {
+		return invited.error === 'no-database'
+			? noDatabase()
+			: json({ error: 'Lager nicht gefunden.' }, { status: 404 });
+	}
+	const link = new URL(`/einladung/${invited.value.key}`, url.origin).toString();
+	const camp = await campNameFor(campId);
+	const mail = await sendCampInvitation(email, camp.name, camp.inviter, link);
+	return json(
+		{
+			invitation: { id: invited.value.id, email: invited.value.email, role: invited.value.role },
+			link,
+			mailed: mail.sent
+		},
+		{ status: 201 }
+	);
+}
+
+export const POST: RequestHandler = async ({ cookies, params, request, getClientAddress, url }) => {
 	if (!limiter.check(clientKey(request, getClientAddress)).allowed) {
 		return json({ error: 'Zu viele Anfragen. Bitte kurz warten.' }, { status: 429 });
 	}
@@ -63,10 +109,11 @@ export const POST: RequestHandler = async ({ cookies, params, request, getClient
 		case 'no-database':
 			return noDatabase();
 		case 'no-account':
-			return json(
-				{ error: 'Zu dieser Adresse gibt es noch kein Konto. Sie muss sich zuerst anmelden.' },
-				{ status: 404 }
-			);
+			// No account yet — so invite instead of refusing. Telling somebody
+			// «die Person muss sich zuerst selbst anmelden» means they have to
+			// write that mail by hand, which is the mail this app should be
+			// sending.
+			return inviteInstead(account.value.id, params.id, email, role, url);
 		case 'already-member':
 			return json({ error: 'Diese Person ist bereits dabei.' }, { status: 409 });
 		default:

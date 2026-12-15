@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { takeContinue } from '$lib/server/continue';
 import type { Actions, PageServerLoad } from './$types';
 import { isConfigured } from '$lib/server/env';
 import { clientKey, RateLimiter } from '$lib/server/ratelimit';
@@ -26,7 +27,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export const load: PageServerLoad = ({ cookies, url }) => {
-	if (sessionEmail(cookies)) redirect(303, '/meine-lager');
+	if (sessionEmail(cookies)) redirect(303, takeContinue(cookies));
 	return {
 		ready: isConfigured.auth && isConfigured.database,
 		authConfigured: isConfigured.auth,
@@ -62,6 +63,8 @@ export const actions: Actions = {
 		}
 
 		startSession(cookies, result.account.email);
-		redirect(303, '/meine-lager');
+		// An invitation link sends people here first; this is how they get
+		// back to it instead of landing on a camp list that means nothing yet.
+		redirect(303, takeContinue(cookies));
 	}
 };

@@ -20,6 +20,7 @@
  * below does it.
  */
 
+import { createHash, randomBytes } from 'node:crypto';
 import { db } from './db';
 import { isCampRole, type CampRole } from '$lib/camps/roles';
 
@@ -380,4 +381,202 @@ export async function purgeDueCamps(): Promise<number | null> {
 		WHERE deletion_due <= current_date AND purged_at IS NULL
 	`;
 	return rows.count;
+}
+
+// ---------------------------------------------------------------------------
+// Einladungen an Adressen ohne Konto
+// ---------------------------------------------------------------------------
+
+/** A camp invitation waiting for somebody who has not signed up yet. */
+export interface CampInvitation {
+	id: string;
+	email: string;
+	role: CampRole;
+	createdAt: string;
+}
+
+/** What the inviter gets back: the link to pass on, once. */
+export interface IssuedInvitation extends CampInvitation {
+	/**
+	 * The plain key, returned here and never again.
+	 *
+	 * Only its hash is stored, like a password: somebody who reads the
+	 * database should not be able to walk into a camp with what they find.
+	 * That means a lost link cannot be looked up — it is re-issued instead.
+	 */
+	key: string;
+}
+
+function hashKey(key: string): string {
+	return createHash('sha256').update(key, 'utf8').digest('hex');
+}
+
+/**
+ * Invites an address that has no account yet.
+ *
+ * A second invitation to the same address replaces the first, so a re-send
+ * is just this call again — and the old link stops working, which is what
+ * «neu schicken» should mean.
+ */
+export async function inviteToCamp(
+	accountId: string,
+	campId: string,
+	email: string,
+	role: CampRole = 'kueche'
+): Promise<CampResult<IssuedInvitation>> {
+	const sql = db();
+	if (!sql) return { ok: false, error: 'no-database' };
+	if (!(await mayManage(accountId, campId))) return { ok: false, error: 'not-owner' };
+
+	const normalized = email.trim().toLowerCase();
+	const key = randomBytes(32).toString('hex');
+	const rows = await sql<{ id: string; created_at: Date }[]>`
+		INSERT INTO camp_invitations (camp_id, email, role, key_hash, invited_by)
+		VALUES (${campId}, ${normalized}, ${role}, ${hashKey(key)}, ${accountId})
+		ON CONFLICT (camp_id, lower(email)) DO UPDATE
+			SET role = EXCLUDED.role, key_hash = EXCLUDED.key_hash, created_at = now()
+		RETURNING id, created_at
+	`;
+	const row = rows[0];
+	if (!row) return { ok: false, error: 'not-found' };
+	return {
+		ok: true,
+		value: {
+			id: row.id,
+			email: normalized,
+			role,
+			createdAt: row.created_at.toISOString(),
+			key
+		}
+	};
+}
+
+/** The invitations still waiting on a camp, for whoever may see the camp. */
+export async function listInvitations(
+	accountId: string,
+	campId: string
+): Promise<CampResult<CampInvitation[]>> {
+	const sql = db();
+	if (!sql) return { ok: false, error: 'no-database' };
+	const rows = await sql<{ id: string; email: string; role: string; created_at: Date }[]>`
+		SELECT i.id, i.email, i.role, i.created_at
+		FROM camp_invitations i JOIN camps c ON c.id = i.camp_id
+		WHERE i.camp_id = ${campId}
+		  AND (c.account_id = ${accountId}
+		       OR c.id IN (SELECT camp_id FROM camp_members WHERE account_id = ${accountId}))
+		ORDER BY i.created_at
+	`;
+	return {
+		ok: true,
+		value: rows.map((r) => ({
+			id: r.id,
+			email: r.email,
+			role: isCampRole(r.role) ? r.role : 'kueche',
+			createdAt: r.created_at.toISOString()
+		}))
+	};
+}
+
+/** Takes back an invitation. The link stops working immediately. */
+export async function withdrawInvitation(
+	accountId: string,
+	campId: string,
+	invitationId: string
+): Promise<CampResult<null>> {
+	const sql = db();
+	if (!sql) return { ok: false, error: 'no-database' };
+	if (!(await mayManage(accountId, campId))) return { ok: false, error: 'not-owner' };
+	const rows = await sql`
+		DELETE FROM camp_invitations WHERE id = ${invitationId} AND camp_id = ${campId}
+	`;
+	if (rows.count === 0) return { ok: false, error: 'not-found' };
+	return { ok: true, value: null };
+}
+
+/** What an invitation link shows before anybody is asked to accept it. */
+export interface InvitationPreview {
+	campId: string;
+	campName: string | null;
+	email: string;
+	role: CampRole;
+	invitedBy: string | null;
+}
+
+/** Looks up an invitation by its link key. No account needed — that is the point. */
+export async function invitationByKey(key: string): Promise<InvitationPreview | null> {
+	const sql = db();
+	if (!sql) return null;
+	const rows = await sql<
+		{
+			camp_id: string;
+			name: string | null;
+			email: string;
+			role: string;
+			inviter: string | null;
+		}[]
+	>`
+		SELECT i.camp_id, c.name, i.email, i.role,
+		       COALESCE(a.display_name, split_part(a.email, '@', 1)) AS inviter
+		FROM camp_invitations i
+		JOIN camps c ON c.id = i.camp_id
+		LEFT JOIN accounts a ON a.id = i.invited_by
+		WHERE i.key_hash = ${hashKey(key)}
+	`;
+	const row = rows[0];
+	if (!row) return null;
+	return {
+		campId: row.camp_id,
+		campName: row.name,
+		email: row.email,
+		role: isCampRole(row.role) ? row.role : 'kueche',
+		invitedBy: row.inviter
+	};
+}
+
+/**
+ * Turns an invitation into a membership for the signed-in account.
+ *
+ * The key is the authorisation, not the address: somebody who signed up
+ * with a different address than the one invited still holds the link, and
+ * refusing them would strand the common case of «ich nutze privat eine
+ * andere Mail». The invitation is consumed either way, so a forwarded link
+ * works exactly once.
+ */
+export async function acceptInvitation(
+	accountId: string,
+	key: string
+): Promise<CampResult<{ campId: string }>> {
+	const sql = db();
+	if (!sql) return { ok: false, error: 'no-database' };
+	const rows = await sql<{ camp_id: string; role: string; owner: string }[]>`
+		DELETE FROM camp_invitations i
+		USING camps c
+		WHERE i.key_hash = ${hashKey(key)} AND c.id = i.camp_id
+		RETURNING i.camp_id, i.role, c.account_id AS owner
+	`;
+	const row = rows[0];
+	if (!row) return { ok: false, error: 'not-found' };
+	// The owner accepting their own invitation would show up twice.
+	if (row.owner !== accountId) {
+		await sql`
+			INSERT INTO camp_members (camp_id, account_id, role)
+			VALUES (${row.camp_id}, ${accountId}, ${isCampRole(row.role) ? row.role : 'kueche'})
+			ON CONFLICT (camp_id, account_id) DO UPDATE SET role = EXCLUDED.role
+		`;
+	}
+	return { ok: true, value: { campId: row.camp_id } };
+}
+
+/** The camp's name and the inviter's, for the invitation mail. */
+export async function campNameFor(
+	campId: string
+): Promise<{ name: string; inviter: string | null }> {
+	const sql = db();
+	if (!sql) return { name: 'Lager', inviter: null };
+	const rows = await sql<{ name: string | null; inviter: string | null }[]>`
+		SELECT c.name, COALESCE(a.display_name, split_part(a.email, '@', 1)) AS inviter
+		FROM camps c LEFT JOIN accounts a ON a.id = c.account_id
+		WHERE c.id = ${campId}
+	`;
+	return { name: rows[0]?.name ?? 'Lager', inviter: rows[0]?.inviter ?? null };
 }

@@ -19,7 +19,13 @@
 	import type { DietHabit } from '$lib/diet/habits';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { initialsOf, memberLabel } from '$lib/members';
-	import { addMember, deleteCamp, removeMember, setMemberRole } from '$lib/client/camps';
+	import {
+		addMember,
+		deleteCamp,
+		removeMember,
+		setMemberRole,
+		withdrawInvitation
+	} from '$lib/client/camps';
 	import {
 		CAMP_ROLES,
 		ROLE_HINTS as TEAM_ROLE_HINTS,
@@ -121,6 +127,31 @@
 	let memberBusy = $state<string | null>(null);
 	let memberError = $state<string | null>(null);
 
+	/** The invitation just issued, so its link can be passed on by hand. */
+	let lastInvite = $state<{ email: string; link: string; mailed: boolean } | null>(null);
+	let copied = $state(false);
+
+	async function copyInviteLink() {
+		if (!lastInvite?.link) return;
+		await navigator.clipboard.writeText(lastInvite.link);
+		copied = true;
+		setTimeout(() => (copied = false), 2000);
+	}
+
+	async function dropInvitation(invitationId: string) {
+		const campId = session.campId;
+		if (!campId || memberBusy) return;
+		memberBusy = invitationId;
+		memberError = null;
+		const result = await withdrawInvitation(campId, invitationId);
+		memberBusy = null;
+		if (!result.ok) {
+			memberError = result.error;
+			return;
+		}
+		await refreshMembers(campId);
+	}
+
 	async function inviteMember(event: SubmitEvent) {
 		event.preventDefault();
 		const campId = session.campId;
@@ -132,6 +163,19 @@
 		if (!result.ok) {
 			memberError = result.error;
 			return;
+		}
+		// Two outcomes: joined straight away, or invited. The link comes back
+		// either way the invitation case goes, because mail is not configured
+		// everywhere — and a mail that silently failed looks exactly like one
+		// that arrived.
+		if (result.value.invitation) {
+			lastInvite = {
+				email: result.value.invitation.email,
+				link: result.value.link ?? '',
+				mailed: result.value.mailed === true
+			};
+		} else {
+			lastInvite = null;
 		}
 		inviteEmail = '';
 		await refreshMembers(campId);
@@ -440,9 +484,66 @@
 						{/each}
 					</ul>
 
+					{#if session.invitations.length > 0}
+						<!--
+							Offene Einladungen.
+
+							A team list that shows only the people who already said
+							yes is a list somebody invites the same person twice
+							from.
+						-->
+						<ul class="mt-3 divide-y divide-gray-100 border-b border-gray-100">
+							{#each session.invitations as inv (inv.id)}
+								<li class="flex items-center gap-3 py-2">
+									<span
+										class="flex h-7 w-7 items-center justify-center rounded-full bg-gray-100 text-xs text-gray-400"
+										aria-hidden="true">✉</span
+									>
+									<span class="min-w-0 flex-1">
+										<span class="block truncate text-sm text-gray-700">{inv.email}</span>
+										<span class="block text-xs text-gray-400"
+											>Eingeladen als {TEAM_ROLE_LABELS[inv.role]} · noch nicht angenommen</span
+										>
+									</span>
+									<button
+										class="ec-btn ec-btn--text text-xs text-ec-error"
+										disabled={memberBusy === inv.id || !mayManage}
+										onclick={() => dropInvitation(inv.id)}
+									>
+										{memberBusy === inv.id ? 'Zurückziehen …' : 'Zurückziehen'}
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+
+					{#if lastInvite}
+						<div class="mt-3 rounded-lg border border-ec-primary/25 bg-ec-primary/5 p-3">
+							<p class="text-sm text-gray-700">
+								{#if lastInvite.mailed}
+									Einladung an <strong>{lastInvite.email}</strong> verschickt.
+								{:else}
+									Einladung für <strong>{lastInvite.email}</strong> erstellt – der Mailversand ist auf
+									diesem Server nicht eingerichtet, schick den Link selbst.
+								{/if}
+							</p>
+							<div class="mt-2 flex flex-wrap items-center gap-2">
+								<input
+									class="min-w-0 flex-1 rounded border-gray-300 bg-white text-xs"
+									readonly
+									value={lastInvite.link}
+									aria-label="Einladungslink"
+								/>
+								<button class="ec-btn ec-btn--outlined text-xs" onclick={copyInviteLink}
+									>{copied ? 'Kopiert ✓' : 'Link kopieren'}</button
+								>
+							</div>
+						</div>
+					{/if}
+
 					<form class="mt-3 flex flex-wrap items-end gap-2" onsubmit={inviteMember}>
 						<label class="text-sm text-gray-600">
-							E-Mail des bestehenden Kontos
+							E-Mail-Adresse
 							<input
 								type="email"
 								class="mt-0.5 w-72 max-w-full rounded-lg border-gray-300 text-sm"
@@ -473,8 +574,9 @@
 						{/each}
 					</ul>
 					<p class="mt-2 text-xs text-gray-400">
-						Die Person braucht bereits ein Konto. Sie sieht danach das ganze Lager samt
-						Allergie-Angaben; löschen kann es nur die Besitzerin.
+						Hat die Adresse schon ein Konto, ist die Person sofort dabei. Sonst bekommt sie eine
+						Einladung per Mail und kann sich über den Link direkt ein Konto erstellen. Sie sieht
+						danach das ganze Lager samt Allergie-Angaben; löschen kann es nur die Besitzerin.
 					</p>
 				{/if}
 			</section>

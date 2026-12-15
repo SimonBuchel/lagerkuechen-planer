@@ -21,11 +21,43 @@ export interface MailResult {
  */
 export async function sendPasswordReset(to: string, link: string): Promise<MailResult> {
 	const subject = 'Passwort zurücksetzen – Lagerküchen-Planer';
-	const safe = link.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+	const safe = escape(link);
 	const html = `<p>Hallo</p><p>Mit diesem Link kannst du ein neues Passwort setzen (1 Stunde gültig):</p>
 <p><a href="${safe}">Neues Passwort setzen</a></p>
 <p>Wenn du das nicht angefordert hast, ignoriere diese Mail. Dein Passwort bleibt dann unverändert.</p>`;
 	return send(to, subject, html, `Passwort-Reset für ${to}: ${link}`);
+}
+
+/**
+ * Invites somebody to a camp who has no account here yet.
+ *
+ * The link carries the whole invitation, so the mail is short and the person
+ * lands on a page that explains itself. Whether they sign in or sign up
+ * first is their business — the link waits either way.
+ */
+export async function sendCampInvitation(
+	to: string,
+	campName: string,
+	invitedBy: string | null,
+	link: string
+): Promise<MailResult> {
+	const camp = escape(campName);
+	const who = invitedBy ? `${escape(invitedBy)} hat dich` : 'Du wurdest';
+	const subject = `Einladung ins Lager «${campName}» – Lagerküchen-Planer`;
+	const html = `<p>Hallo</p>
+<p>${who} eingeladen, im Lagerküchen-Planer am Lager <strong>${camp}</strong> mitzuplanen.</p>
+<p><a href="${escape(link)}">Einladung öffnen</a></p>
+<p>Du brauchst dafür ein Konto. Falls du noch keines hast, kannst du auf der Seite direkt eines erstellen.</p>
+<p>Wenn du damit nichts zu tun hast, ignoriere diese Mail einfach.</p>`;
+	return send(to, subject, html, `Einladung für ${to} ins Lager "${campName}": ${link}`);
+}
+
+function escape(value: string): string {
+	return value
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;');
 }
 
 async function send(

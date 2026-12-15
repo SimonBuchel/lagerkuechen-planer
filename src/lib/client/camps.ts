@@ -7,10 +7,10 @@
  * here show a message and leave the page as it was.
  */
 
-import type { CampMember, CampSummary, SavedCamp } from '$lib/server/camps';
+import type { CampInvitation, CampMember, CampSummary, SavedCamp } from '$lib/server/camps';
 import type { CampRole } from '$lib/camps/roles';
 
-export type { CampMember, CampRole, CampSummary, SavedCamp };
+export type { CampInvitation, CampMember, CampRole, CampSummary, SavedCamp };
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number };
 
@@ -80,20 +80,47 @@ export function deleteCamp(id: string): Promise<ApiResult<{ deleted: boolean }>>
 }
 
 /** Everybody who may plan this camp: the owner first, then the members. */
-export function listMembers(campId: string): Promise<ApiResult<{ members: CampMember[] }>> {
+export function listMembers(
+	campId: string
+): Promise<ApiResult<{ members: CampMember[]; invitations: CampInvitation[] }>> {
 	return request(`/api/camps/${encodeURIComponent(campId)}/members`);
 }
 
 /** Adds an existing account by the address it signed up with. Owner only. */
+/**
+ * Brings somebody onto the camp.
+ *
+ * Two outcomes, because there are two situations: an address that already
+ * has an account joins at once, one that does not gets an invitation and a
+ * link. The caller tells them apart by which field came back.
+ */
 export function addMember(
 	campId: string,
 	email: string,
 	role: CampRole = 'kueche'
-): Promise<ApiResult<{ member: CampMember }>> {
+): Promise<
+	ApiResult<{
+		member?: CampMember;
+		invitation?: CampInvitation;
+		link?: string;
+		mailed?: boolean;
+	}>
+> {
 	return request(`/api/camps/${encodeURIComponent(campId)}/members`, {
 		method: 'POST',
 		body: JSON.stringify({ email, role })
 	});
+}
+
+/** Takes back an invitation that has not been accepted. */
+export function withdrawInvitation(
+	campId: string,
+	invitationId: string
+): Promise<ApiResult<{ removed: boolean }>> {
+	return request(
+		`/api/camps/${encodeURIComponent(campId)}/invitations/${encodeURIComponent(invitationId)}`,
+		{ method: 'DELETE' }
+	);
 }
 
 /** Changes what somebody may do on the camp. */
