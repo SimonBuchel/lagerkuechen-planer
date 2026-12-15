@@ -175,7 +175,6 @@ export function defaultCampContext(): CampContext {
 		equipment: { gasbrenner: 4, kesselLiter: [30, 50], backofen: false, kuehlkapazitaetLiter: 200 },
 		allergies: [],
 		budgetPerPersonDay: 12,
-		grossverbraucher: false,
 		season: 'sommer',
 		campType: 'zelt'
 	};
@@ -195,7 +194,6 @@ export function sanitizeCampContext(raw: unknown, fallback: CampContext): CampCo
 			LIMITS.budgetPerPersonDay,
 			fallback.budgetPerPersonDay
 		),
-		grossverbraucher: asBoolean(raw.grossverbraucher, fallback.grossverbraucher),
 		season: pickFrom<Season>(raw.season, SEASONS, fallback.season),
 		campType: pickFrom<CampType>(raw.campType, CAMP_TYPES, fallback.campType)
 	};

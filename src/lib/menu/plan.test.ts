@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoAssign, MENU_SLOTS } from './plan';
+import { autoAssign, MENU_SLOTS, moveMeal, type MenuPlan } from './plan';
 import { recipeById } from '../recipes/registry';
 import { recipeIsHeavy } from './diet';
 import type { MealSlot } from '../rules/types';
@@ -118,5 +118,90 @@ describe('autoAssign respects the eater profiles', () => {
 				})
 			).length;
 		expect(count(plan)).toBeLessThanOrEqual(count(blind));
+	});
+});
+
+describe('moveMeal', () => {
+	function plan(): MenuPlan {
+		return {
+			days: [
+				{
+					date: null,
+					slots: {
+						zmorge: 'a',
+						zmittag: 'b',
+						zvieri: null,
+						znacht: null,
+						dessert: null,
+						snack: null
+					}
+				},
+				{
+					date: null,
+					slots: {
+						zmorge: 'c',
+						zmittag: null,
+						zvieri: null,
+						znacht: null,
+						dessert: null,
+						snack: null
+					}
+				}
+			],
+			meta: {
+				'0:zmorge': {
+					tag: 'vegan',
+					status: 'offen',
+					cooks: [],
+					notes: 'A',
+					persons: null,
+					startsAt: null,
+					blocks: null
+				},
+				'0:zmittag': {
+					tag: null,
+					status: 'eingekauft',
+					cooks: [],
+					notes: 'B',
+					persons: null,
+					startsAt: null,
+					blocks: null
+				}
+			}
+		} as unknown as MenuPlan;
+	}
+
+	it('swaps two dishes that both exist', () => {
+		const p = plan();
+		moveMeal(p, { dayIndex: 0, slot: 'zmorge' }, { dayIndex: 0, slot: 'zmittag' });
+		expect(p.days[0].slots.zmorge).toBe('b');
+		expect(p.days[0].slots.zmittag).toBe('a');
+	});
+
+	it('takes the planning with the dish', () => {
+		const p = plan();
+		moveMeal(p, { dayIndex: 0, slot: 'zmorge' }, { dayIndex: 0, slot: 'zmittag' });
+		expect(p.meta?.['0:zmittag']?.notes).toBe('A');
+		expect(p.meta?.['0:zmorge']?.notes).toBe('B');
+	});
+
+	it('leaves the empty slot empty when only one side had a dish', () => {
+		const p = plan();
+		moveMeal(p, { dayIndex: 0, slot: 'zmorge' }, { dayIndex: 1, slot: 'zmittag' });
+		expect(p.days[0].slots.zmorge).toBeNull();
+		expect(p.days[1].slots.zmittag).toBe('a');
+		// And no metadata is left behind on the slot the dish came from.
+		expect(p.meta?.['0:zmorge']).toBeUndefined();
+		expect(p.meta?.['1:zmittag']?.notes).toBe('A');
+	});
+
+	it('does nothing when there is no dish to move, or nowhere to move it', () => {
+		const p = plan();
+		moveMeal(p, { dayIndex: 1, slot: 'zmittag' }, { dayIndex: 0, slot: 'zmorge' });
+		expect(p.days[0].slots.zmorge).toBe('a');
+		moveMeal(p, { dayIndex: 0, slot: 'zmorge' }, { dayIndex: 0, slot: 'zmorge' });
+		expect(p.days[0].slots.zmorge).toBe('a');
+		moveMeal(p, { dayIndex: 0, slot: 'zmorge' }, { dayIndex: 9, slot: 'zmorge' });
+		expect(p.days[0].slots.zmorge).toBe('a');
 	});
 });

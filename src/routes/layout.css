@@ -305,6 +305,12 @@ body {
 	outline-offset: -2px;
 }
 
+/** The block a dragged meal would land on. */
+.ec-block--over {
+	outline: 2px dashed var(--color-ec-primary);
+	outline-offset: -2px;
+}
+
 .ec-block--alarm {
 	box-shadow: inset 3px 0 0 0 var(--color-ec-error);
 }

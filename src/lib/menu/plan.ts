@@ -182,3 +182,53 @@ export function autoAssign(plan: MenuPlan, opts: AutoAssignOptions = {}): MenuPl
 	}
 	return { days };
 }
+
+/**
+ * Moves a dish from one place in the plan to another, and the planning that
+ * belongs to it with it.
+ *
+ * Dropping onto a slot that already has a dish swaps the two, which is what a
+ * calendar does: the kitchen wanted these two meals the other way round, not
+ * one of them deleted. The metadata — who cooks, the colour, the status, the
+ * notes — travels with the dish, because all of it was written about the
+ * dish and none of it about the slot.
+ *
+ * Mutates the plan in place: it is the reactive state the views read, and
+ * replacing it would cut every holder that captured it.
+ */
+export function moveMeal(
+	plan: MenuPlan,
+	from: { dayIndex: number; slot: MealSlot },
+	to: { dayIndex: number; slot: MealSlot }
+): void {
+	const fromDay = plan.days[from.dayIndex];
+	const toDay = plan.days[to.dayIndex];
+	if (!fromDay || !toDay) return;
+	if (from.dayIndex === to.dayIndex && from.slot === to.slot) return;
+
+	const moved = fromDay.slots[from.slot];
+	if (!moved) return;
+	const displaced = toDay.slots[to.slot];
+
+	fromDay.slots[from.slot] = displaced;
+	toDay.slots[to.slot] = moved;
+
+	swapMeta(plan, from, to);
+}
+
+/** The two meals' metadata follow their dishes. */
+function swapMeta(
+	plan: MenuPlan,
+	from: { dayIndex: number; slot: MealSlot },
+	to: { dayIndex: number; slot: MealSlot }
+): void {
+	if (!plan.meta) return;
+	const fromKey = `${from.dayIndex}:${from.slot}`;
+	const toKey = `${to.dayIndex}:${to.slot}`;
+	const fromMeta = plan.meta[fromKey];
+	const toMeta = plan.meta[toKey];
+	if (toMeta) plan.meta[fromKey] = toMeta;
+	else delete plan.meta[fromKey];
+	if (fromMeta) plan.meta[toKey] = fromMeta;
+	else delete plan.meta[toKey];
+}

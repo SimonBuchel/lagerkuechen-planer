@@ -15,7 +15,7 @@
 		{
 			key: 'einkaufstag',
 			label: '🛒 Nach Einkaufstag',
-			hint: 'Ein Block pro Einkauf – Grosseinkauf vorher, Frischeinkäufe während des Lagers.'
+			hint: ''
 		},
 		{
 			key: 'lebensmittel',
@@ -52,7 +52,7 @@
 				equipment: ctx.equipment,
 				allergies: ctx.allergies
 			},
-			{ grossverbraucher: ctx.grossverbraucher, dates: program?.days.map((d) => d.date) }
+			{ dates: program?.days.map((d) => d.date) }
 		);
 	});
 
@@ -259,10 +259,6 @@
 						pro Pers./Tag · Ziel {budget.targetPerPersonDay.toFixed(2)}
 					</div>
 				</div>
-				<div>
-					<div class="text-xl font-semibold">{budget.personDays}</div>
-					<div class="text-[10px] tracking-wide text-black/60 uppercase">Personentage</div>
-				</div>
 			{/if}
 			<div>
 				<div class="text-xl font-semibold">
@@ -296,31 +292,22 @@
 					>
 				{/each}
 			</div>
-			<p class="mt-2 text-sm text-gray-500">{activeHint}</p>
+			{#if activeHint}<p class="mt-2 text-sm text-gray-500">{activeHint}</p>{/if}
 		</div>
 
-		<!-- Options -->
-		<div class="ec-card mt-4 flex flex-wrap items-center gap-5 p-4 text-sm">
-			<label class="flex items-center gap-2 text-gray-700">
-				<input type="checkbox" class="rounded" bind:checked={ctx.grossverbraucher} />
-				Grossverbraucher-Gebinde
-			</label>
-			<label class="flex items-center gap-2 text-gray-700">
-				Budget CHF/Person/Tag
-				<input
-					type="number"
-					min="0"
-					step="0.5"
-					class="w-20 rounded-lg border-gray-300"
-					bind:value={ctx.budgetPerPersonDay}
-				/>
-			</label>
-			{#if checkedCount > 0}
-				<button class="ml-auto text-xs text-gray-400 hover:text-red-600" onclick={clearChecks}
+		<!--
+			Only what a shopper does here. The pack sizes follow from the
+			amounts (see shopping/packaging.ts) and the budget belongs to the
+			camp, so both moved out of this page: a list you tick off is not
+			the place to change what the camp costs.
+		-->
+		{#if checkedCount > 0}
+			<div class="mt-4 flex justify-end">
+				<button class="text-xs text-gray-400 hover:text-red-600" onclick={clearChecks}
 					>Häkchen zurücksetzen</button
 				>
-			{/if}
-		</div>
+			</div>
+		{/if}
 
 		{#if shopping}
 			<!-- ========== View 1: by shopping run ========== -->

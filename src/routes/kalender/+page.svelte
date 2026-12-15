@@ -16,7 +16,16 @@
 	import { resolve } from '$app/paths';
 	import { ensurePlan, session } from '$lib/stores/session.svelte';
 	import { ruleHitsFor } from '$lib/menu/autoplan';
-	import { effectiveTag, readMeta, type MealMeta } from '$lib/menu/meta';
+	import { moveMeal } from '$lib/menu/plan';
+	import {
+		MEAL_TAGS,
+		TAG_LABELS,
+		TAG_STYLES,
+		effectiveTag,
+		readMeta,
+		type MealMeta
+	} from '$lib/menu/meta';
+	import { readJson, writeJson } from '$lib/storage/local';
 	import { buildDayViews } from '../menu/days';
 	import MenuGrid from '../menu/MenuGrid.svelte';
 	import type { CampMember } from '$lib/client/camps';
@@ -48,6 +57,22 @@
 		return Number.isNaN(parsed.getTime()) ? date : DAY_FORMAT.format(parsed);
 	}
 
+	let menuOpen = $state(false);
+
+	/**
+	 * A fixed layout, as eCamp can fix its programme.
+	 *
+	 * A plan that is settled should not move because somebody brushed a
+	 * block with the mouse while reading it. Remembered per browser: it is
+	 * about how this person is working, not about the camp.
+	 */
+	const LOCK_KEY = 'menu-grid-locked';
+	let locked = $state(false);
+	$effect(() => {
+		const stored = readJson<boolean>(LOCK_KEY, (v): v is boolean => typeof v === 'boolean');
+		if (stored !== null) locked = stored;
+	});
+
 	function metaOf(dayIndex: number, slot: MealSlot): MealMeta {
 		return readMeta(plan, dayIndex, slot);
 	}
@@ -58,6 +83,18 @@
 
 	function cooksOf(meta: MealMeta): CampMember[] {
 		return session.members.filter((m) => meta.cooks.includes(m.accountId));
+	}
+
+	/**
+	 * Dropping a meal onto another swaps the two — see `moveMeal`. The whole
+	 * plan reacts: amounts, shopping list and dossier all read the same
+	 * days, so moving a block here is moving the meal everywhere.
+	 */
+	function moveTo(
+		from: { dayIndex: number; slot: MealSlot },
+		to: { dayIndex: number; slot: MealSlot }
+	) {
+		if (session.plan) moveMeal(session.plan, from, to);
 	}
 
 	function openMeal(day: number, slot: MealSlot) {
@@ -84,12 +121,68 @@
 			The title bar of eCamp's Grobprogramm: the view on the left, the
 			camp in the middle, and room on the right for what acts on it.
 		-->
-		<div class="ec-card mb-4 flex items-center gap-3 px-4 py-2.5">
+		<div class="ec-card relative mb-4 flex items-center gap-3 px-4 py-2.5">
 			<h1 class="text-lg font-semibold text-gray-900">Menüplan</h1>
 			<span class="flex-1 truncate text-center text-sm text-gray-600">
 				{session.campName ?? 'Lager'}
 			</span>
-			<a href={resolve('/menu')} class="ec-btn ec-btn--outlined">☰ Liste</a>
+			<!--
+				The view's own menu, where eCamp keeps one: what acts on the
+				whole plan rather than on a single meal.
+			-->
+			<button
+				type="button"
+				class="rounded-full px-2 py-1 text-lg leading-none text-gray-500 hover:bg-gray-100"
+				aria-label="Menü"
+				aria-expanded={menuOpen}
+				onclick={() => (menuOpen = !menuOpen)}>⋮</button
+			>
+			{#if menuOpen}
+				<!-- A click anywhere else closes it, which is what a menu does. -->
+				<button
+					type="button"
+					class="fixed inset-0 z-10 cursor-default"
+					aria-label="Menü schliessen"
+					onclick={() => (menuOpen = false)}
+				></button>
+				<div
+					class="ec-card absolute top-full right-2 z-20 mt-1 w-64 overflow-hidden py-1 shadow-lg"
+					role="menu"
+				>
+					<a
+						href={resolve('/menu')}
+						class="block px-4 py-2 text-sm hover:bg-gray-50"
+						role="menuitem">☰ Als Liste zeigen</a
+					>
+					<button
+						type="button"
+						class="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
+						role="menuitem"
+						onclick={() => {
+							locked = !locked;
+							writeJson(LOCK_KEY, locked);
+							menuOpen = false;
+						}}
+					>
+						{locked ? '🔓 Layout entsperren' : '🔒 Layout fixieren'}
+						<span class="block text-xs text-gray-400">
+							{locked
+								? 'Blöcke lassen sich wieder verschieben.'
+								: 'Schützt vor Verschieben aus Versehen.'}
+						</span>
+					</button>
+					<a
+						href={resolve('/dossier')}
+						class="block px-4 py-2 text-sm hover:bg-gray-50"
+						role="menuitem"
+					>
+						📄 Als PDF drucken
+						<span class="block text-xs text-gray-400"
+							>Über das Dossier, mit Rezepten und Mengen.</span
+						>
+					</a>
+				</div>
+			{/if}
 		</div>
 
 		<MenuGrid
@@ -101,13 +194,29 @@
 			{metaOf}
 			{tagOf}
 			{cooksOf}
+			{locked}
 			onpick={openMeal}
+			onmove={moveTo}
 		/>
 
-		<p class="mt-2 text-xs text-white/60">
-			Ein Block zeigt, wann gegessen wird. Grau, gelb und grün stehen für normal, vegetarisch und
-			vegan; ein roter Rand heisst, dass jemand im Lager das so nicht essen kann. Klick auf einen
-			Block öffnet das Menü.
-		</p>
+		<!-- A legend reads as a legend: the marks themselves, not a sentence
+		     describing them. -->
+		<div class="ec-card mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-xs">
+			{#each MEAL_TAGS as t (t)}
+				<span class="flex items-center gap-2 text-gray-700">
+					<span class="h-3.5 w-6 rounded-sm {TAG_STYLES[t].swatch}"></span>
+					{TAG_LABELS[t]}
+				</span>
+			{/each}
+			<span class="flex items-center gap-2 text-gray-700">
+				<span
+					class="h-3.5 w-6 rounded-sm bg-gray-200 shadow-[inset_3px_0_0_0_var(--color-ec-error)]"
+				></span>
+				Jemand kann das so nicht essen
+			</span>
+			<span class="ml-auto text-gray-400">
+				Block anklicken öffnet das Menü{locked ? '' : ' · ziehen verschiebt es'}
+			</span>
+		</div>
 	{/if}
 </div>

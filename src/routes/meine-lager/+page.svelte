@@ -36,15 +36,6 @@
 			: `${formatDate(start)} – ${formatDate(end)}`;
 	}
 
-	function initials(name: string): string {
-		return name
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((word) => word[0]?.toUpperCase() ?? '')
-			.join('');
-	}
-
 	/**
 	 * Opens a camp.
 	 *
@@ -99,7 +90,6 @@
 			disabled={busy === camp.id}
 			onclick={() => open(camp)}
 		>
-			<span class="ec-avatar">{initials(camp.name)}</span>
 			<span class="min-w-0 flex-1">
 				<span class="ec-row__title">{camp.name}</span>
 				{#if camp.purgedAt}
@@ -148,7 +138,20 @@
 				onclick={() => (showPast = !showPast)}
 			>
 				<span>Alte Lager <span class="font-normal text-black/60">({past.length})</span></span>
-				<span aria-hidden="true" class="text-black/60">{showPast ? '⌃' : '⌄'}</span>
+				<svg
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+					class="text-black/40 transition-transform duration-150 {showPast ? 'rotate-180' : ''}"
+				>
+					<path d="m7 10 5 5 5-5" />
+				</svg>
 			</button>
 			{#if showPast}
 				{#each past as camp (camp.id)}

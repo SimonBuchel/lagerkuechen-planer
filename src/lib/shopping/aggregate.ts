@@ -35,7 +35,6 @@ export interface ShoppingContext {
 }
 
 export interface ShoppingOptions {
-	grossverbraucher?: boolean;
 	/** ISO dates per menu day, for run labels. */
 	dates?: (string | null)[];
 }
@@ -107,9 +106,7 @@ export function buildShoppingList(
 
 	const result: ShoppingRun[] = [];
 	for (const [runKey, bucket] of runs) {
-		const items: ShoppingItem[] = [...bucket.values()].map((agg) =>
-			toShoppingItem(agg, opts.grossverbraucher ?? false)
-		);
+		const items: ShoppingItem[] = [...bucket.values()].map(toShoppingItem);
 		const byCategory = groupByCategory(items);
 		const fridgeLiters = runKey === 'vor' ? 0 : estimateFridgeLiters(items);
 		const run: ShoppingRun = {
@@ -129,17 +126,17 @@ export function buildShoppingList(
 	return { runs: result };
 }
 
-function toShoppingItem(agg: Agg, grossverbraucher: boolean): ShoppingItem {
-	const pkg = packageFor(agg.name, agg.unit, grossverbraucher);
-	const packs = Math.max(1, Math.ceil(agg.needed / pkg.amount));
-	const purchased = packs * pkg.amount;
+function toShoppingItem(agg: Agg): ShoppingItem {
+	// The pack follows from the amount, not from a mode: see packaging.ts.
+	const { size, packs } = packageFor(agg.name, agg.unit, agg.needed);
+	const purchased = packs * size.amount;
 	return {
 		name: agg.name,
 		category: categorizeIngredient(agg.name),
 		unit: agg.unit,
 		needed: agg.needed,
 		packs,
-		packLabel: pkg.label,
+		packLabel: size.label,
 		purchased,
 		overage: agg.needed > 0 ? purchased / agg.needed - 1 : 0,
 		usages: agg.usages

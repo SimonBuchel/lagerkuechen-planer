@@ -29,7 +29,6 @@ export interface CampContext {
 	/** Budget target in CHF per person and day (Kapitel 4 / 7.4). */
 	budgetPerPersonDay: number;
 	/** Buy in catering pack sizes. */
-	grossverbraucher: boolean;
 	/** Camp season — drives warm/cold dish choice. */
 	season: Season;
 	/** House vs. tent camp — drives oven/complexity choices. */

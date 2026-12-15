@@ -73,7 +73,7 @@
 			? buildShoppingList(
 					plan,
 					{ groups: ctx.groups, diet: ctx.diet, activity: ctx.activity, equipment: ctx.equipment },
-					{ grossverbraucher: ctx.grossverbraucher, dates: program?.days.map((d) => d.date) }
+					{ dates: program?.days.map((d) => d.date) }
 				)
 			: null
 	);
@@ -408,7 +408,6 @@
 							>CHF {budget.plannedPerPersonDay.toFixed(2)}</span
 						>
 					</div>
-					<div><span class="k">Personentage</span><span class="v">{budget.personDays}</span></div>
 				</div>
 				<table class="tight grid">
 					<thead><tr><th>Tag</th><th>geplant</th><th>Ist-Kosten (handschriftlich)</th></tr></thead>

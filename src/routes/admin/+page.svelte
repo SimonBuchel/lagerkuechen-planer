@@ -551,15 +551,6 @@
 						/>
 					</div>
 				</label>
-				<label class="flex items-start gap-2">
-					<input type="checkbox" class="mt-0.5 rounded" bind:checked={ctx.grossverbraucher} />
-					<span
-						>Grossverbraucher-Gebinde
-						<span class="block text-xs text-gray-400">
-							Grosspackungen (5 kg / 10 l) statt Ladenpackungen – günstiger, aber mehr Rest.
-						</span>
-					</span>
-				</label>
 				<div class="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
 					{#if campDays > 0}
 						Rahmen: <strong
