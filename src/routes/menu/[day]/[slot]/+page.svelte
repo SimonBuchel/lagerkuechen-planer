@@ -43,6 +43,7 @@
 		missingBlocks,
 		moveBlock,
 		removeBlock,
+		reorderBlock,
 		type BlockId
 	} from '$lib/menu/blocks';
 	import { START_BUFFER_MIN, formatMealTime, mealTimeFor, suggestedStart } from '$lib/menu/times';
@@ -171,6 +172,46 @@
 	 */
 	function arrange(next: BlockId[]) {
 		patch({ blocks: next });
+	}
+
+	/**
+	 * Dragging a block by its handle, as eCamp drags one.
+	 *
+	 * The handle is the drag source rather than the whole block: a block
+	 * holds inputs and a table, and making all of that draggable turns
+	 * selecting a word in the notes into a drag. The arrow buttons stay —
+	 * they are the same move for a keyboard, and for a touch screen where
+	 * HTML's drag never fires at all.
+	 */
+	let dragId = $state<BlockId | null>(null);
+	let overId = $state<BlockId | null>(null);
+
+	function dragStart(event: DragEvent, id: BlockId) {
+		dragId = id;
+		event.dataTransfer?.setData('text/plain', id);
+		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+		// Drag the whole block, not the six dots that started it.
+		const section = (event.currentTarget as HTMLElement).closest('section');
+		if (section) event.dataTransfer?.setDragImage(section, 24, 24);
+	}
+
+	function dragOver(event: DragEvent, id: BlockId) {
+		if (!dragId || dragId === id) return;
+		// Without this the drop never happens: the default is "refuse".
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+		overId = id;
+	}
+
+	function drop(event: DragEvent, id: BlockId) {
+		event.preventDefault();
+		if (dragId && dragId !== id) arrange(reorderBlock(blocks, dragId, id));
+		dragEnd();
+	}
+
+	function dragEnd() {
+		dragId = null;
+		overId = null;
 	}
 
 	function setPersons(value: string) {
@@ -389,42 +430,48 @@
 					</section>
 				{/if}
 
-				{#each blocks as id, i (id)}
-					{#if id === 'personen'}
-						{@render block(id, i, personen)}
-					{:else if id === 'zutaten'}
-						{@render block(id, i, zutaten)}
-					{:else if id === 'zubereitung'}
-						{@render block(id, i, zubereitung)}
-					{:else if id === 'notizen'}
-						{@render block(id, i, notizen)}
-					{/if}
-				{/each}
+				<div role="list" aria-label="Blöcke dieses Menüs">
+					{#each blocks as id, i (id)}
+						{#if id === 'personen'}
+							{@render block(id, i, personen)}
+						{:else if id === 'zutaten'}
+							{@render block(id, i, zutaten)}
+						{:else if id === 'zubereitung'}
+							{@render block(id, i, zubereitung)}
+						{:else if id === 'notizen'}
+							{@render block(id, i, notizen)}
+						{/if}
+					{/each}
+				</div>
 
-				<!-- What is not on the page, offered back. eCamp adds at the bottom. -->
-				{#if spare.length > 0 || meta.blocks !== null}
-					<div class="ec-card mt-5 flex flex-wrap items-center gap-2 px-4 py-3">
-						{#if spare.length > 0}
-							<span class="text-sm text-gray-500">Block hinzufügen:</span>
-							{#each spare as id (id)}
-								<button
-									class="ec-btn ec-btn--outlined"
-									onclick={() => arrange(addBlock(blocks, id))}
-								>
-									+ {BLOCK_LABELS[id]}
-								</button>
-							{/each}
-						{/if}
-						{#if meta.blocks !== null}
-							<button
-								class="ec-btn ec-btn--text ml-auto text-xs"
-								onclick={() => patch({ blocks: null })}
-							>
-								Standard wiederherstellen
+				<!--
+			What is not on the page, offered back — eCamp adds at the bottom.
+			The row stays when there is nothing to add, because it is also
+			where the page says that it can be rearranged at all.
+		-->
+				<div class="ec-card mt-5 flex flex-wrap items-center gap-2 px-4 py-3">
+					{#if spare.length > 0}
+						<span class="text-sm text-gray-500">Block hinzufügen:</span>
+						{#each spare as id (id)}
+							<button class="ec-btn ec-btn--outlined" onclick={() => arrange(addBlock(blocks, id))}>
+								+ {BLOCK_LABELS[id]}
 							</button>
-						{/if}
-					</div>
-				{/if}
+						{/each}
+					{:else}
+						<span class="text-xs text-gray-400">
+							Blöcke lassen sich am ⠿ ziehen, mit ↑ und ↓ verschieben und mit ✕ entfernen —
+							entfernte kommen hier zurück.
+						</span>
+					{/if}
+					{#if meta.blocks !== null}
+						<button
+							class="ec-btn ec-btn--text ml-auto text-xs"
+							onclick={() => patch({ blocks: null })}
+						>
+							Standard wiederherstellen
+						</button>
+					{/if}
+				</div>
 			</div>
 		</div>
 	{/if}
@@ -436,8 +483,26 @@
 	stops looking like one page.
 -->
 {#snippet block(id: BlockId, index: number, body: Snippet)}
-	<section class="ec-card mt-5">
+	<section
+		class="ec-card mt-5 transition {dragId === id ? 'opacity-40' : ''} {overId === id
+			? 'ring-2 ring-ec-primary'
+			: ''}"
+		role="listitem"
+		ondragover={(e) => dragOver(e, id)}
+		ondragleave={() => (overId === id ? (overId = null) : null)}
+		ondrop={(e) => drop(e, id)}
+	>
 		<header class="group flex items-start gap-2.5 border-b border-gray-100 px-4 py-3">
+			<span
+				class="-ml-1 cursor-grab rounded px-1 py-0.5 text-gray-300 hover:bg-gray-100 hover:text-gray-500 active:cursor-grabbing"
+				draggable="true"
+				aria-hidden="true"
+				title="Ziehen, um den Block zu verschieben"
+				ondragstart={(e) => dragStart(e, id)}
+				ondragend={dragEnd}
+			>
+				⠿
+			</span>
 			<svg
 				width="18"
 				height="18"

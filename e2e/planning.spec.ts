@@ -125,6 +125,33 @@ test('Ein Menü rechnet selbst, und die Blöcke lassen sich umstellen', async ({
 	await expect(headings).toHaveText(['Personen & Zeit', 'Zutaten', 'Zubereitung', 'Notizen']);
 });
 
+test('Ein Block lässt sich an seinen Platz ziehen', async ({ page }) => {
+	await seedCamp(page);
+	await page.goto('/menu/0/zmorge');
+
+	const headings = page.locator('section.ec-card h2');
+	await expect(headings).toHaveText(['Personen & Zeit', 'Zutaten', 'Zubereitung', 'Notizen']);
+
+	// Drag the last block by its handle onto the second one. Dragged up, it
+	// lands before the block it was dropped on.
+	//
+	// Dispatched rather than mouse-driven: Chromium under Playwright turns
+	// a held mouse button into mouse events, not into HTML's drag protocol,
+	// so dragTo() never reaches an ondragstart. These are the same events a
+	// real drag delivers, in the same order.
+	const transfer = await page.evaluateHandle(() => new DataTransfer());
+	const handle = page.getByTitle('Ziehen, um den Block zu verschieben').nth(3);
+	const target = page.locator('section.ec-card').filter({ hasText: 'Zutaten' }).first();
+	await handle.dispatchEvent('dragstart', { dataTransfer: transfer });
+	await target.dispatchEvent('dragover', { dataTransfer: transfer });
+	await target.dispatchEvent('drop', { dataTransfer: transfer });
+	await expect(headings).toHaveText(['Personen & Zeit', 'Notizen', 'Zutaten', 'Zubereitung']);
+
+	// And it stays: the arrangement is the meal's own, not the page's.
+	await page.reload();
+	await expect(headings).toHaveText(['Personen & Zeit', 'Notizen', 'Zutaten', 'Zubereitung']);
+});
+
 test('Die Tagesübersicht führt zum nächsten Menü', async ({ page }) => {
 	await seedCamp(page);
 	await page.goto('/menu/0/zmorge');

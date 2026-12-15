@@ -74,6 +74,23 @@ export function moveBlock(shown: readonly BlockId[], id: BlockId, delta: -1 | 1)
 	return next;
 }
 
+/**
+ * Moves a block to where another one sits — what dropping it there means.
+ *
+ * Dragged down, it lands after the block it was dropped on; dragged up,
+ * before it. Both come out of the same splice: take it out, then put it back
+ * at the target's index, which has shifted by one in exactly the case where
+ * "after" is wanted.
+ */
+export function reorderBlock(shown: readonly BlockId[], id: BlockId, target: BlockId): BlockId[] {
+	const from = shown.indexOf(id);
+	const to = shown.indexOf(target);
+	if (from < 0 || to < 0 || from === to) return [...shown];
+	const next = shown.filter((b) => b !== id);
+	next.splice(to, 0, id);
+	return next;
+}
+
 export function removeBlock(shown: readonly BlockId[], id: BlockId): BlockId[] {
 	return shown.filter((b) => b !== id);
 }

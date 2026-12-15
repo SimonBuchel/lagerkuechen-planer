@@ -7,6 +7,7 @@ import {
 	missingBlocks,
 	moveBlock,
 	removeBlock,
+	reorderBlock,
 	sanitizeBlocks,
 	type BlockId
 } from './blocks';
@@ -85,5 +86,36 @@ describe('isDefault', () => {
 		expect(isDefault([...DEFAULT_BLOCKS])).toBe(true);
 		expect(isDefault([...DEFAULT_BLOCKS].reverse())).toBe(false);
 		expect(isDefault(['personen'])).toBe(false);
+	});
+});
+
+describe('reorderBlock', () => {
+	const four: BlockId[] = ['personen', 'zutaten', 'zubereitung', 'notizen'];
+
+	it('drops a block after the one it was dragged down onto', () => {
+		expect(reorderBlock(four, 'personen', 'zubereitung')).toEqual([
+			'zutaten',
+			'zubereitung',
+			'personen',
+			'notizen'
+		]);
+	});
+
+	it('drops a block before the one it was dragged up onto', () => {
+		expect(reorderBlock(four, 'notizen', 'zutaten')).toEqual([
+			'personen',
+			'notizen',
+			'zutaten',
+			'zubereitung'
+		]);
+	});
+
+	it('leaves the order alone when there is nowhere to go', () => {
+		expect(reorderBlock(four, 'zutaten', 'zutaten')).toEqual(four);
+		expect(reorderBlock(four, 'zutaten', 'erfunden' as BlockId)).toEqual(four);
+	});
+
+	it('swaps neighbours, the same as the arrow buttons do', () => {
+		expect(reorderBlock(four, 'zutaten', 'zubereitung')).toEqual(moveBlock(four, 'zutaten', 1));
 	});
 });
