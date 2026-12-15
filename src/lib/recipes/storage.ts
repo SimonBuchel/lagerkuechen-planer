@@ -5,14 +5,16 @@
  */
 
 import { importRecipes } from './library';
-import { setCustomRecipes } from './registry';
+import { getHiddenRecipes, setCustomRecipes, setHiddenRecipes } from './registry';
 import type { Recipe } from './types';
 
 const KEY = 'custom-recipes';
+const HIDDEN_KEY = 'hidden-recipes';
 
 /** Loads custom recipes from storage and registers them. Returns the list. */
 export function loadCustomRecipes(): Recipe[] {
 	if (typeof localStorage === 'undefined') return [];
+	loadHiddenRecipes();
 	try {
 		const raw = localStorage.getItem(KEY);
 		if (!raw) return [];
@@ -21,6 +23,33 @@ export function loadCustomRecipes(): Recipe[] {
 		return recipes;
 	} catch {
 		return [];
+	}
+}
+
+/** The built-ins this browser has hidden, registered for the running app. */
+export function loadHiddenRecipes(): string[] {
+	if (typeof localStorage === 'undefined') return [];
+	try {
+		const raw = localStorage.getItem(HIDDEN_KEY);
+		const parsed: unknown = raw ? JSON.parse(raw) : [];
+		const ids = Array.isArray(parsed)
+			? parsed.filter((x): x is string => typeof x === 'string')
+			: [];
+		setHiddenRecipes(ids);
+		return ids;
+	} catch {
+		setHiddenRecipes([]);
+		return [];
+	}
+}
+
+export function saveHiddenRecipes(ids: Iterable<string>): void {
+	setHiddenRecipes(ids);
+	if (typeof localStorage === 'undefined') return;
+	try {
+		localStorage.setItem(HIDDEN_KEY, JSON.stringify(getHiddenRecipes()));
+	} catch {
+		/* ignore quota errors */
 	}
 }
 

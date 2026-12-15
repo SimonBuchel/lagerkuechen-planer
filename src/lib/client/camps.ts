@@ -8,8 +8,9 @@
  */
 
 import type { CampMember, CampSummary, SavedCamp } from '$lib/server/camps';
+import type { CampRole } from '$lib/camps/roles';
 
-export type { CampMember, CampSummary, SavedCamp };
+export type { CampMember, CampRole, CampSummary, SavedCamp };
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number };
 
@@ -86,12 +87,25 @@ export function listMembers(campId: string): Promise<ApiResult<{ members: CampMe
 /** Adds an existing account by the address it signed up with. Owner only. */
 export function addMember(
 	campId: string,
-	email: string
+	email: string,
+	role: CampRole = 'kueche'
 ): Promise<ApiResult<{ member: CampMember }>> {
 	return request(`/api/camps/${encodeURIComponent(campId)}/members`, {
 		method: 'POST',
-		body: JSON.stringify({ email })
+		body: JSON.stringify({ email, role })
 	});
+}
+
+/** Changes what somebody may do on the camp. */
+export function setMemberRole(
+	campId: string,
+	memberId: string,
+	role: CampRole
+): Promise<ApiResult<{ role: CampRole }>> {
+	return request(
+		`/api/camps/${encodeURIComponent(campId)}/members/${encodeURIComponent(memberId)}`,
+		{ method: 'PATCH', body: JSON.stringify({ role }) }
+	);
 }
 
 /** Removes somebody — the owner removes anybody, anybody removes themselves. */

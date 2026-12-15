@@ -128,12 +128,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_google_sub
 -- loeschen und weitere Leute hinzufuegen darf.
 -- ---------------------------------------------------------------------------
 
+-- Rollen: wer darf weitere Leute dazunehmen?
+--
+--   leitung  — darf einladen und entfernen, wie die Besitzerin
+--   kueche   — plant mit, laedt aber niemanden ein (Vorgabe)
+--
+-- Die Besitzerin steht nicht in dieser Tabelle; sie ist immer 'leitung'.
+-- Mehr Stufen waere Buchhaltung: wer in der Kueche steht, sieht ohnehin
+-- die Allergien, und ein Lager ohne Vertrauen teilt man gar nicht.
 CREATE TABLE IF NOT EXISTS camp_members (
 	camp_id    uuid NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
 	account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+	role       text NOT NULL DEFAULT 'kueche' CHECK (role IN ('leitung', 'kueche')),
 	added_at   timestamptz NOT NULL DEFAULT now(),
 	PRIMARY KEY (camp_id, account_id)
 );
+
+-- Fuer Datenbanken, die vor der Rolle angelegt wurden.
+ALTER TABLE camp_members ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'kueche';
 
 -- Fuer "welche Lager sehe ich?" — die Gegenrichtung zum Primaerschluessel.
 CREATE INDEX IF NOT EXISTS idx_camp_members_account ON camp_members(account_id);

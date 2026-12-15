@@ -14,6 +14,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { addMember, listMembers } from '$lib/server/camps';
+import { isCampRole } from '$lib/camps/roles';
 import { clientKey, RateLimiter } from '$lib/server/ratelimit';
 import { noDatabase, readJsonBody, requireAccount } from '../../_guard';
 
@@ -49,7 +50,13 @@ export const POST: RequestHandler = async ({ cookies, params, request, getClient
 		return json({ error: 'Bitte eine gültige E-Mail-Adresse angeben.' }, { status: 400 });
 	}
 
-	const result = await addMember(account.value.id, params.id, email);
+	const role = (body.value as { role?: unknown } | null)?.role;
+	const result = await addMember(
+		account.value.id,
+		params.id,
+		email,
+		isCampRole(role) ? role : 'kueche'
+	);
 	if (result.ok) return json({ member: result.value }, { status: 201 });
 
 	switch (result.error) {

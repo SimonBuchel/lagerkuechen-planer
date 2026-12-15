@@ -6,7 +6,12 @@
 		importRecipes,
 		validateCustomRecipe
 	} from '$lib/recipes/library';
-	import { loadCustomRecipes, saveCustomRecipes } from '$lib/recipes/storage';
+	import {
+		loadCustomRecipes,
+		loadHiddenRecipes,
+		saveCustomRecipes,
+		saveHiddenRecipes
+	} from '$lib/recipes/storage';
 	import { SLOT_LABELS } from '$lib/menu/plan';
 	import { ALLERGENS } from '$lib/allergens/data';
 	import type { MealSlot, Recipe } from '$lib/recipes/types';
@@ -53,14 +58,6 @@
 		// otherwise open with an empty amount field and lose the quantity on save.
 		editing = flatten(r);
 		stepsText = editing.steps.join('\n');
-		errors = [];
-	}
-	function duplicate(r: Recipe) {
-		const copy = flatten(r);
-		copy.id = `${r.id}-kopie`;
-		copy.name = `${r.name} (Kopie)`;
-		editing = copy;
-		stepsText = copy.steps.join('\n');
 		errors = [];
 	}
 	function addIngredient() {
@@ -115,12 +112,6 @@
 		editing = null;
 		errors = [];
 	}
-	function removeCustom(id: string) {
-		custom = custom.filter((r) => r.id !== id);
-		saveCustomRecipes(custom);
-		if (editing?.id === id) editing = null;
-	}
-
 	function download() {
 		const blob = new Blob([exportRecipes(custom)], { type: 'application/json' });
 		const url = URL.createObjectURL(blob);
@@ -142,9 +133,78 @@
 		importMsg = `${recipes.length} importiert${errs.length ? `, ${errs.length} fehlerhaft` : ''}.`;
 	}
 
-	const builtinBySlot = $derived(
-		SLOTS.map((s) => ({ slot: s, recipes: RECIPES.filter((r) => r.slot === s) }))
-	);
+	/**
+	 * One library, not two lists.
+	 *
+	 * Where a recipe came from is bookkeeping, not a category a cook thinks
+	 * in: «Kartoffelgratin» is a recipe whether the app shipped it or
+	 * somebody typed it. So everything is in one list, marked «eigenes»
+	 * where that matters, and the filter is how you find anything in it.
+	 */
+	// Loaded once at startup, then owned by this page: it is the only thing
+	// that changes it.
+	let hidden = $state<string[]>(loadHiddenRecipes());
+
+	let query = $state('');
+	let slotFilter = $state<MealSlot | null>(null);
+	let kindFilter = $state<'eigene' | 'vegi' | 'vegan' | null>(null);
+
+	/** Whether a recipe contains nothing from an animal, or no meat at all. */
+	function isVegan(r: Recipe): boolean {
+		return r.ingredients.every(
+			(i) => i.dietClass === 'neutral' || i.dietClass === 'meatAlternative'
+		);
+	}
+	function isVegi(r: Recipe): boolean {
+		return r.ingredients.every((i) => i.dietClass !== 'meat' && i.dietClass !== 'fish');
+	}
+
+	const library = $derived.by(() => {
+		const own = new Set(custom.map((r) => r.id));
+		// A plain object: this is a lookup built and thrown away inside one
+		// derivation, not state anything subscribes to.
+		const byId: Record<string, Recipe> = {};
+		for (const r of RECIPES) byId[r.id] = r;
+		for (const r of custom) byId[r.id] = r;
+		const q = query.trim().toLowerCase();
+		return Object.values(byId)
+			.filter((r) => !hidden.includes(r.id))
+			.filter((r) => (slotFilter === null ? true : r.slot === slotFilter))
+			.filter((r) => {
+				if (kindFilter === 'eigene') return own.has(r.id);
+				if (kindFilter === 'vegan') return isVegan(r);
+				if (kindFilter === 'vegi') return isVegi(r);
+				return true;
+			})
+			.filter(
+				(r) =>
+					q === '' ||
+					r.name.toLowerCase().includes(q) ||
+					r.ingredients.some((i) => i.name.toLowerCase().includes(q))
+			)
+			.map((r) => ({ recipe: r, own: own.has(r.id) }))
+			.sort((a, b) => a.recipe.name.localeCompare(b.recipe.name, 'de-CH'));
+	});
+
+	/** Hiding a built-in, deleting one of your own — both read as «löschen». */
+	function removeRecipe(r: Recipe, own: boolean) {
+		if (own) {
+			custom = custom.filter((x) => x.id !== r.id);
+			saveCustomRecipes(custom);
+			if (editing?.id === r.id) editing = null;
+		}
+		// A built-in the camp overrode is both: drop the override *and* hide
+		// the original, or deleting it would bring the original back.
+		if (!own || RECIPES.some((b) => b.id === r.id)) {
+			hidden = [...new Set([...hidden, r.id])];
+			saveHiddenRecipes(hidden);
+		}
+	}
+
+	function restoreHidden() {
+		hidden = [];
+		saveHiddenRecipes(hidden);
+	}
 </script>
 
 <svelte:head><title>Rezepte – Lagerküchen-Planer</title></svelte:head>
@@ -305,58 +365,76 @@
 		</section>
 	{/if}
 
-	<!-- Meine Rezepte -->
-	<section class="mt-8">
-		<h2 class="font-semibold text-white">Meine Rezepte ({custom.length})</h2>
-		{#if custom.length === 0}
-			<p class="mt-1 text-sm text-white/75">
-				Noch keine eigenen Rezepte. Lege eines an oder dupliziere eine Vorlage.
-			</p>
+	<!--
+		One library with a filter over it, the way eCamp lists what a camp
+		has. Built-in and own recipes sit together; where one came from is
+		bookkeeping, not a shelf a cook looks on.
+	-->
+	<div class="ec-card mt-6 flex flex-wrap items-center gap-2 px-4 py-2.5">
+		<input
+			class="min-w-48 flex-1 rounded-lg border-gray-300 py-1 text-sm"
+			type="search"
+			placeholder="Rezept oder Zutat suchen …"
+			aria-label="Suchen"
+			bind:value={query}
+		/>
+		<select
+			class="rounded-lg border-gray-300 py-1 text-sm"
+			aria-label="Mahlzeit"
+			bind:value={slotFilter}
+		>
+			<option value={null}>Jede Mahlzeit</option>
+			{#each SLOTS as sl (sl)}<option value={sl}>{SLOT_LABELS[sl]}</option>{/each}
+		</select>
+		<select
+			class="rounded-lg border-gray-300 py-1 text-sm"
+			aria-label="Art"
+			bind:value={kindFilter}
+		>
+			<option value={null}>Alle Rezepte</option>
+			<option value="eigene">Nur eigene</option>
+			<option value="vegi">Vegetarisch</option>
+			<option value="vegan">Vegan</option>
+		</select>
+		<span class="text-xs text-gray-500">{library.length}</span>
+	</div>
+
+	<div class="ec-card mt-3">
+		{#if library.length === 0}
+			<p class="px-4 py-6 text-center text-sm text-gray-500">Kein Rezept passt zur Suche.</p>
 		{:else}
-			<ul class="ec-card mt-2 divide-y divide-gray-100">
-				{#each custom as r (r.id)}
-					<li class="flex items-center gap-2 p-3 text-sm">
-						<span class="font-medium text-gray-800">{r.name}</span>
-						<span class="text-xs text-gray-400"
-							>{SLOT_LABELS[r.slot]} · {r.ingredients.length} Zutaten</span
-						>
-						<span class="ml-auto flex gap-2">
-							<button class="text-ec-primary hover:underline" onclick={() => editRecipe(r)}
-								>bearbeiten</button
+			<ul class="divide-y divide-gray-100">
+				{#each library as entry (entry.recipe.id)}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+						<span class="font-medium text-gray-900">{entry.recipe.name}</span>
+						{#if entry.own}
+							<span class="rounded-full bg-ec-primary/10 px-2 py-0.5 text-xs text-ec-primary"
+								>eigenes</span
 							>
-							<button class="text-red-600 hover:underline" onclick={() => removeCustom(r.id)}
-								>löschen</button
+						{/if}
+						<span class="text-xs text-gray-400">
+							{SLOT_LABELS[entry.recipe.slot]} · {entry.recipe.ingredients.length} Zutaten
+						</span>
+						<span class="ml-auto flex shrink-0 gap-3">
+							<button
+								class="text-ec-primary hover:underline"
+								onclick={() => editRecipe(entry.recipe)}>bearbeiten</button
+							>
+							<button
+								class="text-ec-error hover:underline"
+								onclick={() => removeRecipe(entry.recipe, entry.own)}>löschen</button
 							>
 						</span>
 					</li>
 				{/each}
 			</ul>
 		{/if}
-	</section>
+	</div>
 
-	<!-- Vorlagen -->
-	<section class="mt-8">
-		<h2 class="font-semibold text-white">Vorlagen ({RECIPES.length})</h2>
-		<p class="mt-1 text-xs text-white/75">
-			Duplizieren, um eine eigene, anpassbare Kopie zu erstellen.
+	{#if hidden.length > 0}
+		<p class="mt-3 text-xs text-white/60">
+			{hidden.length} Rezept{hidden.length === 1 ? '' : 'e'} ausgeblendet.
+			<button class="underline hover:text-white" onclick={restoreHidden}>Wieder anzeigen</button>
 		</p>
-		<div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-			{#each builtinBySlot as group (group.slot)}
-				<div class="ec-card p-3">
-					<div class="text-xs font-semibold text-gray-500 uppercase">{SLOT_LABELS[group.slot]}</div>
-					<ul class="mt-1 space-y-0.5 text-sm">
-						{#each group.recipes as r (r.id)}
-							<li class="flex items-center gap-2">
-								<span class="text-gray-700">{r.name}</span>
-								<button
-									class="ml-auto text-xs text-ec-primary hover:underline"
-									onclick={() => duplicate(r)}>duplizieren</button
-								>
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{/each}
-		</div>
-	</section>
+	{/if}
 </div>

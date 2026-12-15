@@ -21,6 +21,7 @@
  */
 
 import { db } from './db';
+import { isCampRole, type CampRole } from '$lib/camps/roles';
 
 /** What a camp list shows, without the state document. */
 export interface CampSummary {
@@ -49,7 +50,10 @@ export interface CampInput {
 }
 
 /** Why a save or load could not happen. */
-export type CampError = 'no-database' | 'not-found' | 'no-account' | 'already-member' | 'not-owner';
+export type CampError =
+	'no-database' | 'not-found' | 'no-account' | 'already-member' | 'not-owner' | 'bad-role';
+
+export type { CampRole };
 
 export type CampResult<T> = { ok: true; value: T } | { ok: false; error: CampError };
 
@@ -180,6 +184,7 @@ export interface CampMember {
 	email: string;
 	displayName: string | null;
 	owner: boolean;
+	role: CampRole;
 }
 
 interface MemberRow {
@@ -187,6 +192,26 @@ interface MemberRow {
 	email: string;
 	display_name: string | null;
 	owner: boolean;
+	role: string;
+}
+
+/**
+ * Whether somebody may bring people onto a camp or take them off.
+ *
+ * The owner always may. A member may if they are «leitung» — because a camp
+ * whose owner is away at a leaders' weekend still has to be able to add the
+ * cook who turned up.
+ */
+async function mayManage(accountId: string, campId: string): Promise<boolean> {
+	const sql = db();
+	if (!sql) return false;
+	const rows = await sql`
+		SELECT 1 FROM camps WHERE id = ${campId} AND account_id = ${accountId}
+		UNION ALL
+		SELECT 1 FROM camp_members
+		WHERE camp_id = ${campId} AND account_id = ${accountId} AND role = 'leitung'
+	`;
+	return rows.length > 0;
 }
 
 /** The camp's owner and members, if the caller may see the camp at all. */
@@ -199,13 +224,13 @@ export async function listMembers(
 	// One query, not two: the visibility check and the list are the same
 	// question, and splitting them is how the two drift apart.
 	const rows = await sql<MemberRow[]>`
-		SELECT a.id AS account_id, a.email, a.display_name, true AS owner
+		SELECT a.id AS account_id, a.email, a.display_name, true AS owner, 'leitung' AS role
 		FROM camps c JOIN accounts a ON a.id = c.account_id
 		WHERE c.id = ${campId}
 		  AND (c.account_id = ${accountId}
 		       OR c.id IN (SELECT camp_id FROM camp_members WHERE account_id = ${accountId}))
 		UNION ALL
-		SELECT a.id, a.email, a.display_name, false
+		SELECT a.id, a.email, a.display_name, false, m.role
 		FROM camp_members m
 		JOIN accounts a ON a.id = m.account_id
 		JOIN camps c ON c.id = m.camp_id
@@ -221,7 +246,8 @@ export async function listMembers(
 			accountId: r.account_id,
 			email: r.email,
 			displayName: r.display_name,
-			owner: r.owner
+			owner: r.owner,
+			role: isCampRole(r.role) ? r.role : 'kueche'
 		}))
 	};
 }
@@ -236,14 +262,14 @@ export async function listMembers(
 export async function addMember(
 	accountId: string,
 	campId: string,
-	email: string
+	email: string,
+	role: CampRole = 'kueche'
 ): Promise<CampResult<CampMember>> {
 	const sql = db();
 	if (!sql) return { ok: false, error: 'no-database' };
 	const normalized = email.trim().toLowerCase();
 
-	const owned = await sql`SELECT 1 FROM camps WHERE id = ${campId} AND account_id = ${accountId}`;
-	if (owned.length === 0) return { ok: false, error: 'not-owner' };
+	if (!(await mayManage(accountId, campId))) return { ok: false, error: 'not-owner' };
 
 	const found = await sql<{ id: string; email: string; display_name: string | null }[]>`
 		SELECT id, email, display_name FROM accounts WHERE lower(email) = ${normalized}
@@ -254,7 +280,8 @@ export async function addMember(
 	if (account.id === accountId) return { ok: false, error: 'already-member' };
 
 	const inserted = await sql`
-		INSERT INTO camp_members (camp_id, account_id) VALUES (${campId}, ${account.id})
+		INSERT INTO camp_members (camp_id, account_id, role)
+		VALUES (${campId}, ${account.id}, ${role})
 		ON CONFLICT DO NOTHING
 	`;
 	if (inserted.count === 0) return { ok: false, error: 'already-member' };
@@ -265,9 +292,34 @@ export async function addMember(
 			accountId: account.id,
 			email: account.email,
 			displayName: account.display_name,
-			owner: false
+			owner: false,
+			role
 		}
 	};
+}
+
+/**
+ * Changes what somebody may do on a camp.
+ *
+ * The owner's own row is not here and has no role to change: a camp whose
+ * owner could demote themselves is a camp that can end up with nobody able
+ * to delete it.
+ */
+export async function setMemberRole(
+	accountId: string,
+	campId: string,
+	memberId: string,
+	role: CampRole
+): Promise<CampResult<null>> {
+	const sql = db();
+	if (!sql) return { ok: false, error: 'no-database' };
+	if (!(await mayManage(accountId, campId))) return { ok: false, error: 'not-owner' };
+	const rows = await sql`
+		UPDATE camp_members SET role = ${role}
+		WHERE camp_id = ${campId} AND account_id = ${memberId}
+	`;
+	if (rows.count === 0) return { ok: false, error: 'not-found' };
+	return { ok: true, value: null };
 }
 
 /**
@@ -284,9 +336,8 @@ export async function removeMember(
 ): Promise<CampResult<null>> {
 	const sql = db();
 	if (!sql) return { ok: false, error: 'no-database' };
-	if (accountId !== memberId) {
-		const owned = await sql`SELECT 1 FROM camps WHERE id = ${campId} AND account_id = ${accountId}`;
-		if (owned.length === 0) return { ok: false, error: 'not-owner' };
+	if (accountId !== memberId && !(await mayManage(accountId, campId))) {
+		return { ok: false, error: 'not-owner' };
 	}
 	const rows = await sql`
 		DELETE FROM camp_members WHERE camp_id = ${campId} AND account_id = ${memberId}
