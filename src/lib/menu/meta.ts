@@ -14,6 +14,7 @@
  * {@link readMeta} answers for it.
  */
 
+import { sanitizeBlocks, type BlockId } from './blocks';
 import type { MealSlot } from '../rules/types';
 
 /** Where a meal stands in the kitchen's own workflow. */
@@ -38,6 +39,11 @@ export interface MealMeta {
 	notes: string;
 	/** Head count for this one meal, or `null` for the whole camp. */
 	persons: number | null;
+	/**
+	 * How the meal's page is arranged, or `null` for the default order.
+	 * See `blocks.ts` — a meal nobody rearranged stores nothing.
+	 */
+	blocks: BlockId[] | null;
 	/** When the cooking starts, `HH:MM`, or `null` to go by the programme. */
 	startsAt: string | null;
 }
@@ -121,7 +127,15 @@ export function effectiveTag(meta: MealMeta, dietProfile: string | null): MealTa
 }
 
 export function defaultMeta(): MealMeta {
-	return { tag: null, status: 'offen', cooks: [], notes: '', persons: null, startsAt: null };
+	return {
+		tag: null,
+		status: 'offen',
+		cooks: [],
+		notes: '',
+		persons: null,
+		startsAt: null,
+		blocks: null
+	};
 }
 
 /** The key a meal's metadata is stored under. */
@@ -138,7 +152,8 @@ export function metaIsEmpty(meta: MealMeta): boolean {
 		meta.cooks.length === 0 &&
 		meta.notes.trim() === '' &&
 		meta.persons === null &&
-		meta.startsAt === null
+		meta.startsAt === null &&
+		meta.blocks === null
 	);
 }
 
@@ -188,7 +203,8 @@ export function sanitizeMeta(raw: unknown, knownCooks: ReadonlySet<string>): Mea
 		cooks: [...new Set(cooks)],
 		notes: typeof raw.notes === 'string' ? raw.notes.slice(0, META_LIMITS.notes) : '',
 		persons: asPersons(raw.persons),
-		startsAt: asClock(raw.startsAt)
+		startsAt: asClock(raw.startsAt),
+		blocks: sanitizeBlocks(raw.blocks)
 	};
 }
 

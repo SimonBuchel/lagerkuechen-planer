@@ -299,6 +299,12 @@ body {
  * and on a view where the fill already carries the diet, the mark has to be
  * something else — a hard red edge.
  */
+/** The meal whose page is open, when the grid sits beside it. */
+.ec-block--current {
+	outline: 2px solid var(--color-ec-primary);
+	outline-offset: -2px;
+}
+
 .ec-block--alarm {
 	box-shadow: inset 3px 0 0 0 var(--color-ec-error);
 }

@@ -102,3 +102,37 @@ export function formatMealTime(time: MealTime | null): string | null {
 	if (!time?.start) return null;
 	return time.end ? `${time.start} – ${time.end}` : time.start;
 }
+
+/**
+ * How much air to leave between "done" and "served".
+ *
+ * Nothing in a camp kitchen runs to the minute — a kettle takes longer than
+ * the recipe says, somebody has to be fetched, the table is not laid. A
+ * quarter of an hour is what a kitchen holds back by itself, so the
+ * suggestion holds it back for them.
+ */
+export const START_BUFFER_MIN = 15;
+
+/**
+ * When to start cooking so the meal is on the table on time.
+ *
+ * Counts back from the serving time by the preparation the recipe asks for
+ * plus {@link START_BUFFER_MIN}. Clamped at midnight rather than wrapped into
+ * the day before: a breakfast that needs nine hours of preparation is a
+ * broken recipe, and "23:30 yesterday" would hide that instead of showing it.
+ *
+ * Returns null when the programme gives no serving time — there is nothing
+ * to count back from, and a guess would be worse than a blank field.
+ */
+export function suggestedStart(
+	servedAt: string | null,
+	prepMinutes: number,
+	buffer: number = START_BUFFER_MIN
+): string | null {
+	if (!servedAt) return null;
+	const served = minutesOfDay(servedAt);
+	if (served === null) return null;
+	const start = Math.max(0, served - Math.max(0, Math.round(prepMinutes)) - Math.max(0, buffer));
+	const hours = Math.floor(start / 60);
+	return `${String(hours).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`;
+}

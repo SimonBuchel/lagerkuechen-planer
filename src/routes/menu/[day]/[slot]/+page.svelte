@@ -11,6 +11,7 @@
 	 * shopping list uses, shown per dish — a cook standing at the kettle needs
 	 * the amount for *this* meal, not the camp's total order.
 	 */
+	import type { Snippet } from 'svelte';
 	import { browser } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -30,8 +31,21 @@
 		type MealTag
 	} from '$lib/menu/meta';
 	import { groupsForMeal } from '$lib/menu/portions';
-	import { mealOrdinal } from '../../days';
-	import { formatMealTime, mealTimeFor } from '$lib/menu/times';
+	import { buildDayViews, mealOrdinal } from '../../days';
+	import { ruleHitsFor } from '$lib/menu/autoplan';
+	import DaySidebar from './DaySidebar.svelte';
+	import {
+		BLOCK_HINTS,
+		BLOCK_ICONS,
+		BLOCK_LABELS,
+		addBlock,
+		blocksOf,
+		missingBlocks,
+		moveBlock,
+		removeBlock,
+		type BlockId
+	} from '$lib/menu/blocks';
+	import { START_BUFFER_MIN, formatMealTime, mealTimeFor, suggestedStart } from '$lib/menu/times';
 	import { mealDietStatus, vegiShare } from '$lib/menu/diet';
 	import { recipeFit } from '$lib/menu/fit';
 	import { scaleRecipe } from '$lib/recipes/scale';
@@ -108,6 +122,31 @@
 	/** Position within the day, for the `1.2` numbering eCamp prints. */
 	const ordinal = $derived(mealOrdinal(session.plan, dayIndex, slot));
 
+	/**
+	 * When to start cooking, counted back from when it is eaten.
+	 *
+	 * Prefilled rather than suggested in prose: a field a cook has to work
+	 * out for themselves is a field that stays empty. They can still type
+	 * over it, and then their time is the one that is kept.
+	 */
+	const servedStart = $derived(mealTimeFor(session.program?.days[dayIndex], slot)?.start ?? null);
+	const suggestedStartAt = $derived(suggestedStart(servedStart, prepMinutes));
+	const startsAt = $derived(meta.startsAt ?? suggestedStartAt);
+
+	/** The blocks this meal shows, and the ones it could show. */
+	const blocks = $derived(blocksOf(meta.blocks));
+	const spare = $derived(missingBlocks(blocks));
+
+	/** The day around this meal, for the overview beside it. */
+	const dayView = $derived(
+		buildDayViews(
+			session.program,
+			session.plan,
+			ctx,
+			session.program ? ruleHitsFor(session.program) : []
+		)[dayIndex]
+	);
+
 	/** Who is already responsible, and who is still free to be added. */
 	const cooks = $derived(session.members.filter((m) => meta.cooks.includes(m.accountId)));
 	const free = $derived(session.members.filter((m) => !meta.cooks.includes(m.accountId)));
@@ -123,6 +162,15 @@
 	function toggleCook(id: string) {
 		const next = meta.cooks.includes(id) ? meta.cooks.filter((c) => c !== id) : [...meta.cooks, id];
 		patch({ cooks: next });
+	}
+
+	/**
+	 * Rearranging stores the whole order, including the parts that match the
+	 * default — `sanitizeBlocks` collapses it back to `null` when a meal
+	 * ends up with the default order again, so nothing is kept for nothing.
+	 */
+	function arrange(next: BlockId[]) {
+		patch({ blocks: next });
 	}
 
 	function setPersons(value: string) {
@@ -157,290 +205,391 @@
 		</div>
 	{:else}
 		<!--
+			The day beside the meal, as eCamp puts its Tagesübersicht beside an
+			open activity: what comes before and after, one click away.
+		-->
+		<div class="flex gap-5">
+			<DaySidebar day={dayView} current={slot} />
+
+			<div class="min-w-0 flex-1">
+				<!--
 			The header of eCamp's activity page, meal for activity: back arrow,
 			number, category badge, title — then a row with the facts on the
 			left and the fields that change them on the right.
 		-->
-		<div class="ec-card">
-			<div class="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-3">
-				<button
-					class="rounded-full px-2 py-1 text-lg text-gray-500 hover:bg-gray-100"
-					aria-label="Zurück zum Menüplan"
-					onclick={back}>←</button
-				>
-				<span class="text-sm font-semibold text-gray-500 tabular-nums">
-					{dayIndex + 1}.{ordinal}
-				</span>
-				<span class="ec-cat ec-cat--ES">ES</span>
-				<h1 class="min-w-0 flex-1 truncate text-lg font-semibold text-gray-900">
-					{recipe?.name ?? SLOT_LABELS[slot]}
-				</h1>
-				<span class="rounded-full px-2 py-0.5 text-xs font-medium {TAG_STYLES[tag].chip}">
-					{TAG_LABELS[tag]}
-				</span>
-			</div>
-
-			<div class="grid gap-5 px-4 py-4 lg:grid-cols-[auto_1fr]">
-				<!-- The facts, as eCamp lists Nr./Dauer/Zeitpunkt. -->
-				<dl class="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-					<div>
-						<dt class="text-xs text-gray-500">Nr.</dt>
-						<dd class="font-medium text-gray-900 tabular-nums">{dayIndex + 1}.{ordinal}</dd>
-					</div>
-					<div>
-						<dt class="text-xs text-gray-500">Mahlzeit</dt>
-						<dd class="font-medium text-gray-900">{SLOT_LABELS[slot]}</dd>
-					</div>
-					<div>
-						<dt class="text-xs text-gray-500">Zeitpunkt</dt>
-						<dd class="font-medium text-ec-primary">
-							Tag {dayIndex + 1}{servedAt ? `, ${servedAt}` : ''}
-						</dd>
-						<dd class="text-xs text-gray-400">{dayDate ?? 'ohne Datum'}</dd>
-					</div>
-					<div>
-						<dt class="text-xs text-gray-500">Rüsten &amp; Kochen</dt>
-						<dd class="font-medium text-ec-primary">
-							{recipe ? `ca. ${prepMinutes} Min.` : '—'}
-						</dd>
-					</div>
-				</dl>
-
-				<!-- And the fields that change them, as eCamp puts Ort/Status/Verantwortlich. -->
-				<div class="grid gap-3 sm:grid-cols-2">
-					<label class="text-sm text-gray-600">
-						Gericht
-						<select
-							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-							value={rid ?? ''}
-							onchange={(e) => setDish(e.currentTarget.value)}
+				<div class="ec-card">
+					<div class="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-3">
+						<button
+							class="rounded-full px-2 py-1 text-lg text-gray-500 hover:bg-gray-100"
+							aria-label="Zurück zum Menüplan"
+							onclick={back}>←</button
 						>
-							<option value="">— kein Gericht —</option>
-							{#each options as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
-						</select>
-					</label>
+						<span class="text-sm font-semibold text-gray-500 tabular-nums">
+							{dayIndex + 1}.{ordinal}
+						</span>
+						<span class="ec-cat ec-cat--ES">ES</span>
+						<h1 class="min-w-0 flex-1 truncate text-lg font-semibold text-gray-900">
+							{recipe?.name ?? SLOT_LABELS[slot]}
+						</h1>
+						<span class="rounded-full px-2 py-0.5 text-xs font-medium {TAG_STYLES[tag].chip}">
+							{TAG_LABELS[tag]}
+						</span>
+					</div>
 
-					<label class="text-sm text-gray-600">
-						Status
-						<select
-							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-							value={meta.status}
-							onchange={(e) => patch({ status: e.currentTarget.value as MealStatus })}
-						>
-							{#each MEAL_STATUSES as st (st)}<option value={st}>{STATUS_LABELS[st]}</option>{/each}
-						</select>
-					</label>
+					<div class="grid gap-5 px-4 py-4 lg:grid-cols-[auto_1fr]">
+						<!-- The facts, as eCamp lists Nr./Dauer/Zeitpunkt. -->
+						<dl class="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+							<div>
+								<dt class="text-xs text-gray-500">Nr.</dt>
+								<dd class="font-medium text-gray-900 tabular-nums">{dayIndex + 1}.{ordinal}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-gray-500">Mahlzeit</dt>
+								<dd class="font-medium text-gray-900">{SLOT_LABELS[slot]}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-gray-500">Zeitpunkt</dt>
+								<dd class="font-medium text-ec-primary">
+									Tag {dayIndex + 1}{servedAt ? `, ${servedAt}` : ''}
+								</dd>
+								<dd class="text-xs text-gray-400">{dayDate ?? 'ohne Datum'}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-gray-500">Rüsten &amp; Kochen</dt>
+								<dd class="font-medium text-ec-primary">
+									{recipe ? `ca. ${prepMinutes} Min.` : '—'}
+								</dd>
+							</div>
+						</dl>
 
-					<label class="text-sm text-gray-600">
-						Verantwortlich
-						<select
-							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-							value=""
-							disabled={free.length === 0}
-							onchange={(e) => {
-								toggleCook(e.currentTarget.value);
-								e.currentTarget.value = '';
-							}}
-						>
-							<option value="">
-								{#if session.members.length === 0}
-									Niemand auf dem Lager
-								{:else if free.length === 0}
-									Alle eingetragen
-								{:else}
-									Person hinzufügen …
-								{/if}
-							</option>
-							{#each free as member (member.accountId)}
-								<option value={member.accountId}>{memberLabel(member)}</option>
-							{/each}
-						</select>
-						<span class="mt-1.5 flex flex-wrap gap-1.5">
-							{#each cooks as cook (cook.accountId)}
-								<button
-									type="button"
-									class="flex items-center gap-1.5 rounded-full border border-ec-primary bg-ec-primary/10 py-0.5 pr-2 pl-0.5 text-sm text-gray-900"
-									title="{memberLabel(cook)} entfernen"
-									onclick={() => toggleCook(cook.accountId)}
+						<!-- And the fields that change them, as eCamp puts Ort/Status/Verantwortlich. -->
+						<div class="grid gap-3 sm:grid-cols-2">
+							<label class="text-sm text-gray-600">
+								Gericht
+								<select
+									class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+									value={rid ?? ''}
+									onchange={(e) => setDish(e.currentTarget.value)}
 								>
-									<span class="ec-avatar ec-avatar--sm">{initialsOf(memberLabel(cook))}</span>
-									{memberLabel(cook)}
-									<span aria-hidden="true" class="text-gray-400">×</span>
+									<option value="">— kein Gericht —</option>
+									{#each options as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+								</select>
+							</label>
+
+							<label class="text-sm text-gray-600">
+								Status
+								<select
+									class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+									value={meta.status}
+									onchange={(e) => patch({ status: e.currentTarget.value as MealStatus })}
+								>
+									{#each MEAL_STATUSES as st (st)}<option value={st}>{STATUS_LABELS[st]}</option
+										>{/each}
+								</select>
+							</label>
+
+							<label class="text-sm text-gray-600">
+								Verantwortlich
+								<select
+									class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+									value=""
+									disabled={free.length === 0}
+									onchange={(e) => {
+										toggleCook(e.currentTarget.value);
+										e.currentTarget.value = '';
+									}}
+								>
+									<option value="">
+										{#if session.members.length === 0}
+											Niemand auf dem Lager
+										{:else if free.length === 0}
+											Alle eingetragen
+										{:else}
+											Person hinzufügen …
+										{/if}
+									</option>
+									{#each free as member (member.accountId)}
+										<option value={member.accountId}>{memberLabel(member)}</option>
+									{/each}
+								</select>
+								<span class="mt-1.5 flex flex-wrap gap-1.5">
+									{#each cooks as cook (cook.accountId)}
+										<button
+											type="button"
+											class="flex items-center gap-1.5 rounded-full border border-ec-primary bg-ec-primary/10 py-0.5 pr-2 pl-0.5 text-sm text-gray-900"
+											title="{memberLabel(cook)} entfernen"
+											onclick={() => toggleCook(cook.accountId)}
+										>
+											<span class="ec-avatar ec-avatar--sm">{initialsOf(memberLabel(cook))}</span>
+											{memberLabel(cook)}
+											<span aria-hidden="true" class="text-gray-400">×</span>
+										</button>
+									{/each}
+									{#if cooks.length === 0}
+										<span class="text-xs text-gray-400">
+											Noch niemand.
+											<a class="text-ec-primary hover:underline" href={resolve('/admin')}
+												>Lagerteam pflegen</a
+											>
+										</span>
+									{/if}
+								</span>
+							</label>
+
+							<label class="text-sm text-gray-600">
+								Farbe
+								<select
+									class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+									value={tag}
+									onchange={(e) => patch({ tag: e.currentTarget.value as MealTag })}
+								>
+									{#each MEAL_TAGS as t (t)}<option value={t}>{TAG_LABELS[t]}</option>{/each}
+								</select>
+								<span class="mt-1 flex items-center gap-1.5 text-xs text-gray-400">
+									<span class="h-2.5 w-2.5 rounded-full {TAG_STYLES[tag].swatch}"></span>
+									{meta.tag ? 'Selbst gewählt' : 'Aus dem Rezept übernommen'}
+								</span>
+							</label>
+						</div>
+					</div>
+				</div>
+
+				<!--
+			Kapitel 7.2: an anaphylaxis warning is not dismissable. It sits
+			above the blocks and outside them, so that rearranging the page —
+			or throwing the ingredient block off it — can never be the thing
+			that hides who cannot eat this.
+		-->
+				{#if (allergens?.anaphylaxisWarnings.length ?? 0) > 0 || (fit?.conflicts.length ?? 0) > 0}
+					<section class="ec-card mt-5 overflow-hidden">
+						{#each allergens?.anaphylaxisWarnings ?? [] as warning, i (i)}
+							<p class="bg-ec-error/5 px-4 py-3 text-sm font-medium text-ec-error">🚨 {warning}</p>
+						{/each}
+						{#if fit && fit.conflicts.length > 0}
+							<div class="px-4 py-3">
+								<h2 class="text-sm font-semibold text-gray-900">Wer das so nicht essen kann</h2>
+								<ul class="mt-1 space-y-0.5 text-sm text-gray-700">
+									{#each fit.conflicts as c (c.pseudonym)}
+										<li>
+											<strong>{c.pseudonym}</strong>:
+											{[
+												...c.allergens.map((a) => allergenLabel(a)),
+												...c.habits.map((h) => habitLabel(h))
+											].join(', ')}
+											{#if c.offendingIngredients.length}
+												<span class="text-gray-500"
+													>— wegen {c.offendingIngredients.join(', ')}</span
+												>
+											{/if}
+										</li>
+									{/each}
+								</ul>
+							</div>
+						{/if}
+					</section>
+				{/if}
+
+				{#each blocks as id, i (id)}
+					{#if id === 'personen'}
+						{@render block(id, i, personen)}
+					{:else if id === 'zutaten'}
+						{@render block(id, i, zutaten)}
+					{:else if id === 'zubereitung'}
+						{@render block(id, i, zubereitung)}
+					{:else if id === 'notizen'}
+						{@render block(id, i, notizen)}
+					{/if}
+				{/each}
+
+				<!-- What is not on the page, offered back. eCamp adds at the bottom. -->
+				{#if spare.length > 0 || meta.blocks !== null}
+					<div class="ec-card mt-5 flex flex-wrap items-center gap-2 px-4 py-3">
+						{#if spare.length > 0}
+							<span class="text-sm text-gray-500">Block hinzufügen:</span>
+							{#each spare as id (id)}
+								<button
+									class="ec-btn ec-btn--outlined"
+									onclick={() => arrange(addBlock(blocks, id))}
+								>
+									+ {BLOCK_LABELS[id]}
 								</button>
 							{/each}
-							{#if cooks.length === 0}
-								<span class="text-xs text-gray-400">
-									Noch niemand.
-									<a class="text-ec-primary hover:underline" href={resolve('/admin')}
-										>Lagerteam pflegen</a
-									>
-								</span>
-							{/if}
-						</span>
-					</label>
-
-					<label class="text-sm text-gray-600">
-						Farbe
-						<select
-							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-							value={meta.tag ?? ''}
-							onchange={(e) => patch({ tag: (e.currentTarget.value || null) as MealTag | null })}
-						>
-							<option value="">Automatisch ({TAG_LABELS[tag]})</option>
-							{#each MEAL_TAGS as t (t)}<option value={t}>{TAG_LABELS[t]}</option>{/each}
-						</select>
-						<span class="mt-1 flex items-center gap-1.5 text-xs text-gray-400">
-							<span class="h-2.5 w-2.5 rounded-full {TAG_STYLES[tag].swatch}"></span>
-							{meta.tag ? 'Selbst gewählt' : 'Aus dem Rezept übernommen'}
-						</span>
-					</label>
-				</div>
+						{/if}
+						{#if meta.blocks !== null}
+							<button
+								class="ec-btn ec-btn--text ml-auto text-xs"
+								onclick={() => patch({ blocks: null })}
+							>
+								Standard wiederherstellen
+							</button>
+						{/if}
+					</div>
+				{/if}
 			</div>
 		</div>
-
-		<div class="mt-5">
-			<!-- Personen & Zeit -->
-			<section class="ec-card p-5">
-				<h2 class="font-semibold text-gray-900">👥 Personen &amp; Zeit</h2>
-				<p class="mt-0.5 text-xs text-gray-500">
-					Wie viele hier essen und wann gekocht wird. Die Mengen unten folgen daraus.
-				</p>
-				<div class="mt-3 grid gap-3 sm:grid-cols-2">
-					<label class="text-sm text-gray-600">
-						Anzahl Personen
-						<input
-							type="number"
-							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-							min="1"
-							max="2000"
-							value={persons}
-							onchange={(e) => setPersons(e.currentTarget.value)}
-						/>
-						{#if meta.persons === null}
-							<span class="text-xs text-gray-400">Ganzes Lager ({heads})</span>
-						{:else}
-							<button class="ec-btn ec-btn--text text-xs" onclick={() => patch({ persons: null })}
-								>Auf ganzes Lager zurücksetzen</button
-							>
-						{/if}
-					</label>
-					<label class="text-sm text-gray-600">
-						Kochbeginn
-						<input
-							type="time"
-							class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-							value={meta.startsAt ?? ''}
-							onchange={(e) => patch({ startsAt: e.currentTarget.value || null })}
-						/>
-						<span class="text-xs text-gray-400">
-							{#if servedAt}Gegessen wird {servedAt}{:else}Das Programm nennt keine Zeit{/if}
-						</span>
-					</label>
-				</div>
-				{#if recipe}
-					<p class="mt-3 text-sm text-gray-600">
-						Rüsten und Kochen: <strong>ca. {prepMinutes} Min.</strong> ·
-						{recipe.cooking.kochstellen} Kochstelle{recipe.cooking.kochstellen === 1 ? '' : 'n'}
-						{recipe.cooking.brauchtOfen ? ' · braucht einen Ofen' : ''}
-					</p>
-				{/if}
-				{#each equip as w, i (i)}
-					<p class="mt-2 text-sm text-amber-800">⚠️ {w.message}</p>
-				{/each}
-			</section>
-		</div>
-
-		<!-- Zutaten: a real list with amounts, not prose. -->
-		<section class="ec-card mt-5">
-			<header class="border-b border-gray-100 px-4 py-3">
-				<h2 class="font-semibold text-gray-900">🥕 Zutaten</h2>
-				<p class="mt-0.5 text-xs text-gray-500">
-					Hochgerechnet auf {persons} Personen. Gleiche Rechnung wie im Einkauf.
-				</p>
-			</header>
-			{#if !scaled}
-				<p class="px-4 py-6 text-sm text-gray-500">
-					Noch kein Gericht gewählt — darum auch keine Zutaten.
-				</p>
-			{:else}
-				<table class="ec-table">
-					<thead>
-						<tr>
-							<th class="w-32 text-right">Menge</th>
-							<th>Zutat</th>
-							<th class="w-1/3">Allergene</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each scaled.ingredients as ing (ing.name)}
-							<tr>
-								<td class="text-right font-medium tabular-nums"
-									>{formatAmount(ing.amount, ing.unit)}</td
-								>
-								<td>{ing.name}</td>
-								<td class="text-xs text-gray-500">
-									{ing.allergens.map((a) => allergenLabel(a)).join(', ') || '—'}
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			{/if}
-			<!--
-				Kapitel 7.2: an anaphylaxis warning is not a hint. It is shown
-				first, in its own block, and there is nothing to click it away.
-			-->
-			{#each allergens?.anaphylaxisWarnings ?? [] as warning, i (i)}
-				<p
-					class="border-t border-ec-error/20 bg-ec-error/5 px-4 py-3 text-sm font-medium text-ec-error"
-				>
-					🚨 {warning}
-				</p>
-			{/each}
-			{#if fit && fit.conflicts.length > 0}
-				<div class="border-t border-gray-100 px-4 py-3">
-					<h3 class="text-sm font-semibold text-gray-900">Wer das so nicht essen kann</h3>
-					<ul class="mt-1 space-y-0.5 text-sm text-gray-700">
-						{#each fit.conflicts as c (c.pseudonym)}
-							<li>
-								<strong>{c.pseudonym}</strong>:
-								{[
-									...c.allergens.map((a) => allergenLabel(a)),
-									...c.habits.map((h) => habitLabel(h))
-								].join(', ')}
-								{#if c.offendingIngredients.length}
-									<span class="text-gray-500">— wegen {c.offendingIngredients.join(', ')}</span>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
-		</section>
-
-		<!-- Zubereitung -->
-		<section class="ec-card mt-5 p-5">
-			<h2 class="font-semibold text-gray-900">📖 Zubereitung</h2>
-			{#if recipe}
-				<ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-gray-700">
-					{#each recipe.steps as step, i (i)}<li>{step}</li>{/each}
-				</ol>
-			{:else}
-				<p class="mt-2 text-sm text-gray-500">Ohne Gericht gibt es auch keine Schritte.</p>
-			{/if}
-			<label class="mt-4 block text-sm text-gray-600">
-				Eigene Notizen
-				<textarea
-					class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
-					rows="4"
-					maxlength="4000"
-					placeholder="Teig am Vorabend ansetzen. Zwiebeln schon am Morgen rüsten."
-					value={meta.notes}
-					onchange={(e) => patch({ notes: e.currentTarget.value })}></textarea>
-			</label>
-			<p class="mt-1 text-xs text-gray-400">
-				Keine Gesundheitsangaben hier eintragen — Allergien gehören ins Lager-Profil.
-			</p>
-		</section>
 	{/if}
 </div>
+
+<!--
+	A block's frame: the title, what it is for, and the three things that can
+	be done to it. Written once — four frames drifting apart is how a page
+	stops looking like one page.
+-->
+{#snippet block(id: BlockId, index: number, body: Snippet)}
+	<section class="ec-card mt-5">
+		<header class="group flex items-start gap-2.5 border-b border-gray-100 px-4 py-3">
+			<svg
+				width="18"
+				height="18"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+				class="mt-0.5 shrink-0 text-gray-400"
+			>
+				<path d={BLOCK_ICONS[id]} />
+			</svg>
+			<div class="min-w-0 flex-1">
+				<h2 class="font-semibold text-gray-900">{BLOCK_LABELS[id]}</h2>
+				<p class="mt-0.5 text-xs text-gray-500">{BLOCK_HINTS[id]}</p>
+			</div>
+			<div
+				class="flex shrink-0 items-center gap-0.5 opacity-45 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+			>
+				<button
+					class="rounded px-1.5 py-0.5 text-gray-500 hover:bg-gray-100 disabled:opacity-30"
+					disabled={index === 0}
+					aria-label="{BLOCK_LABELS[id]} nach oben"
+					onclick={() => arrange(moveBlock(blocks, id, -1))}>↑</button
+				>
+				<button
+					class="rounded px-1.5 py-0.5 text-gray-500 hover:bg-gray-100 disabled:opacity-30"
+					disabled={index === blocks.length - 1}
+					aria-label="{BLOCK_LABELS[id]} nach unten"
+					onclick={() => arrange(moveBlock(blocks, id, 1))}>↓</button
+				>
+				<button
+					class="rounded px-1.5 py-0.5 text-gray-500 hover:bg-gray-100 hover:text-ec-error"
+					aria-label="{BLOCK_LABELS[id]} entfernen"
+					onclick={() => arrange(removeBlock(blocks, id))}>✕</button
+				>
+			</div>
+		</header>
+		{@render body()}
+	</section>
+{/snippet}
+
+{#snippet personen()}
+	<div class="px-4 py-4">
+		<div class="grid gap-3 sm:grid-cols-2">
+			<label class="text-sm text-gray-600">
+				Anzahl Personen
+				<input
+					type="number"
+					class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+					min="1"
+					max="2000"
+					value={persons}
+					onchange={(e) => setPersons(e.currentTarget.value)}
+				/>
+				{#if meta.persons === null}
+					<span class="text-xs text-gray-400">Ganzes Lager ({heads})</span>
+				{:else}
+					<button class="ec-btn ec-btn--text text-xs" onclick={() => patch({ persons: null })}
+						>Auf ganzes Lager zurücksetzen</button
+					>
+				{/if}
+			</label>
+			<label class="text-sm text-gray-600">
+				Kochbeginn
+				<input
+					type="time"
+					class="mt-0.5 w-full rounded-lg border-gray-300 text-sm"
+					value={startsAt ?? ''}
+					onchange={(e) => patch({ startsAt: e.currentTarget.value || null })}
+				/>
+				<span class="text-xs text-gray-400">
+					{#if meta.startsAt}
+						Selbst gesetzt{#if suggestedStartAt}
+							· Vorschlag {suggestedStartAt}{/if}
+					{:else if suggestedStartAt}
+						Gerechnet: {prepMinutes} Min. Rüsten + {START_BUFFER_MIN} Min. Puffer vor {servedAt}
+					{:else}
+						Das Programm nennt keine Zeit
+					{/if}
+				</span>
+			</label>
+		</div>
+		{#if recipe}
+			<p class="mt-3 text-sm text-gray-600">
+				Rüsten und Kochen: <strong>ca. {prepMinutes} Min.</strong> ·
+				{recipe.cooking.kochstellen} Kochstelle{recipe.cooking.kochstellen === 1 ? '' : 'n'}
+				{recipe.cooking.brauchtOfen ? ' · braucht einen Ofen' : ''}
+			</p>
+		{/if}
+		{#each equip as w, i (i)}
+			<p class="mt-2 text-sm text-amber-800">⚠️ {w.message}</p>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet zutaten()}
+	{#if !scaled}
+		<p class="px-4 py-6 text-sm text-gray-500">
+			Noch kein Gericht gewählt — darum auch keine Zutaten.
+		</p>
+	{:else}
+		<table class="ec-table">
+			<thead>
+				<tr>
+					<th class="w-32 text-right">Menge</th>
+					<th>Zutat</th>
+					<th class="w-1/3">Allergene</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each scaled.ingredients as ing (ing.name)}
+					<tr>
+						<td class="text-right font-medium tabular-nums">{formatAmount(ing.amount, ing.unit)}</td
+						>
+						<td>{ing.name}</td>
+						<td class="text-xs text-gray-500">
+							{ing.allergens.map((a) => allergenLabel(a)).join(', ') || '—'}
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	{/if}
+{/snippet}
+
+{#snippet zubereitung()}
+	<div class="px-4 py-4">
+		{#if recipe}
+			<ol class="list-decimal space-y-1 pl-5 text-sm text-gray-700">
+				{#each recipe.steps as step, i (i)}<li>{step}</li>{/each}
+			</ol>
+		{:else}
+			<p class="text-sm text-gray-500">Ohne Gericht gibt es auch keine Schritte.</p>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet notizen()}
+	<div class="px-4 py-4">
+		<textarea
+			class="w-full rounded-lg border-gray-300 text-sm"
+			rows="4"
+			maxlength="4000"
+			placeholder="Teig am Vorabend ansetzen. Zwiebeln schon am Morgen rüsten."
+			aria-label="Notizen zu diesem Menü"
+			value={meta.notes}
+			onchange={(e) => patch({ notes: e.currentTarget.value })}></textarea>
+		<p class="mt-1 text-xs text-gray-400">
+			Keine Gesundheitsangaben hier eintragen — Allergien gehören ins Lager-Profil.
+		</p>
+	</div>
+{/snippet}

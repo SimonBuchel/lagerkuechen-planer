@@ -93,6 +93,49 @@ test('Ein Block im Kalender öffnet das Menü', async ({ page }) => {
 	await expect(page).toHaveURL(/\/kalender/);
 });
 
+test('Ein Menü rechnet selbst, und die Blöcke lassen sich umstellen', async ({ page }) => {
+	await seedCamp(page);
+	await page.goto('/menu/0/zmorge');
+
+	// The cooking start is filled in, not asked for: eaten at 07:30, 24
+	// minutes of preparation and a quarter of an hour of air.
+	await expect(page.getByLabel('Kochbeginn')).toHaveValue('06:51');
+
+	// The colour carries the recipe's answer as its value. There is no
+	// «Automatisch» to choose — the default is already in the field.
+	const colour = page.getByLabel('Farbe');
+	await expect(colour).toHaveValue('vegi');
+	await expect(colour.getByRole('option', { name: /Automatisch/ })).toHaveCount(0);
+
+	// A block can be thrown off the page and brought back, as in eCamp.
+	await expect(page.getByRole('heading', { name: 'Zutaten' })).toBeVisible();
+	await page.getByRole('button', { name: 'Zutaten entfernen' }).click();
+	await expect(page.getByRole('heading', { name: 'Zutaten' })).toHaveCount(0);
+	await page.getByRole('button', { name: '+ Zutaten' }).click();
+	await expect(page.getByRole('heading', { name: 'Zutaten' })).toBeVisible();
+
+	// Removing and adding back put Zutaten at the end, so the order is now
+	// Personen, Zubereitung, Notizen, Zutaten. One push up swaps Notizen
+	// with the block above it, and the default restores all four.
+	const headings = page.locator('section.ec-card h2');
+	await expect(headings).toHaveText(['Personen & Zeit', 'Zubereitung', 'Notizen', 'Zutaten']);
+	await page.getByRole('button', { name: 'Notizen nach oben' }).click();
+	await expect(headings).toHaveText(['Personen & Zeit', 'Notizen', 'Zubereitung', 'Zutaten']);
+	await page.getByRole('button', { name: 'Standard wiederherstellen' }).click();
+	await expect(headings).toHaveText(['Personen & Zeit', 'Zutaten', 'Zubereitung', 'Notizen']);
+});
+
+test('Die Tagesübersicht führt zum nächsten Menü', async ({ page }) => {
+	await seedCamp(page);
+	await page.goto('/menu/0/zmorge');
+
+	// eCamp's Tagesübersicht, meal for activity: the day beside the page.
+	const sidebar = page.getByRole('complementary');
+	await expect(sidebar.getByText('Tagesübersicht')).toBeVisible();
+	await sidebar.getByRole('button', { name: /Pastasalat/ }).click();
+	await expect(page).toHaveURL(/\/menu\/0\/zmittag/);
+});
+
 test('Der Einkauf folgt aus dem Menüplan', async ({ page }) => {
 	await seedCamp(page);
 	await page.getByRole('link', { name: /Einkauf/ }).click();

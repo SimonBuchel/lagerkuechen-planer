@@ -36,9 +36,15 @@
 		metaOf,
 		tagOf,
 		cooksOf,
-		onpick
+		onpick,
+		currentSlot = null,
+		bare = false
 	}: {
 		days: GridDay[];
+		/** Ringed, when the grid sits beside the meal it belongs to. */
+		currentSlot?: MealView['slot'] | null;
+		/** Drops the card frame and the column head, for the day sidebar. */
+		bare?: boolean;
 		metaOf: (dayIndex: number, slot: MealView['slot']) => MealMeta;
 		tagOf: (dayIndex: number, meal: MealView) => MealTag;
 		cooksOf: (meta: MealMeta) => CampMember[];
@@ -87,7 +93,7 @@
 	}
 </script>
 
-<div class="ec-card overflow-hidden">
+<div class={bare ? '' : 'ec-card overflow-hidden'}>
 	<!--
 		One scroller, so the hour gutter and the days stay in step.
 
@@ -97,7 +103,7 @@
 		scrolls sideways.
 	-->
 	<div class="overflow-x-auto">
-		<div class="flex" style="min-width: {Math.min(days.length, 7) * 160 + 56}px">
+		<div class="flex" style="min-width: {bare ? 0 : Math.min(days.length, 7) * 160 + 56}px">
 			<!-- The hour axis, once on the left. -->
 			<div class="w-14 shrink-0">
 				<div class="h-11"></div>
@@ -115,9 +121,11 @@
 
 			{#each columns as day (day.index)}
 				<div class="flex-1 basis-0 border-l border-black/[0.06]">
-					<div class="ec-grid__dayhead flex h-11 items-center justify-center">
-						{day.label}
-					</div>
+					{#if !bare}
+						<div class="ec-grid__dayhead flex h-11 items-center justify-center">
+							{day.label}
+						</div>
+					{/if}
 
 					<div class="relative" style="height: {gridHeight + 12}px">
 						<!-- Hour lines, so a block's time can be read off the grid. -->
@@ -139,7 +147,7 @@
 									title="{SLOT_LABELS[block.slot]} · {block.label}"
 									class="ec-block {TAG_STYLES[tagOf(day.index, meal)].block} {alarming(meal)
 										? 'ec-block--alarm'
-										: ''}"
+										: ''} {block.slot === currentSlot ? 'ec-block--current' : ''}"
 									style="top: {y(block.offset)}px; height: {Math.max(y(block.duration) - 3, 24)}px"
 								>
 									<span class="block truncate text-[12.5px] leading-snug font-medium">

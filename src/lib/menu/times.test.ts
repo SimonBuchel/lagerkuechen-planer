@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMealTime, mealTimeFor, minutesOfDay } from './times';
+import { formatMealTime, mealTimeFor, minutesOfDay, suggestedStart } from './times';
 import type { ParsedBlock, ParsedDay } from '../parser/types';
 
 function block(partial: Partial<ParsedBlock>): ParsedBlock {
@@ -119,5 +119,29 @@ describe('formatMealTime', () => {
 	it('returns null when there is nothing to show', () => {
 		expect(formatMealTime(null)).toBeNull();
 		expect(formatMealTime({ start: null, end: null })).toBeNull();
+	});
+});
+
+describe('suggestedStart', () => {
+	it('counts back from the serving time by the prep plus a buffer', () => {
+		// 12:00 − 45 min prep − 15 min buffer.
+		expect(suggestedStart('12:00', 45)).toBe('11:00');
+		expect(suggestedStart('07:30', 24)).toBe('06:51');
+	});
+
+	it('takes a buffer of its own when one is given', () => {
+		expect(suggestedStart('12:00', 30, 0)).toBe('11:30');
+	});
+
+	it('clamps at midnight rather than wrapping into the day before', () => {
+		// A breakfast needing nine hours is a broken recipe; 23:30 yesterday
+		// would hide that instead of showing it.
+		expect(suggestedStart('07:00', 540)).toBe('00:00');
+	});
+
+	it('has nothing to say without a serving time', () => {
+		expect(suggestedStart(null, 30)).toBeNull();
+		expect(suggestedStart('Mittag', 30)).toBeNull();
+		expect(suggestedStart('25:00', 30)).toBeNull();
 	});
 });
