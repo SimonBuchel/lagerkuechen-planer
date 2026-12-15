@@ -3,9 +3,10 @@
 	import { ensurePlan, session } from '$lib/stores/session.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { isStringArray, readJson, removeKey, writeJson } from '$lib/storage/local';
+	import { sanitizeSources, splitBySource, toggleSource } from '$lib/shopping/sources';
 	import { markCampDirty } from '$lib/client/autosave.svelte';
 	import { buildShoppingList } from '$lib/shopping/aggregate';
-	import { byStoreCategory, byUsageDay, itemCount, itemKey } from '$lib/shopping/views';
+	import { allItems, byStoreCategory, byUsageDay, itemCount, itemKey } from '$lib/shopping/views';
 	import { STORE_LABELS } from '$lib/shopping/types';
 	import { SLOT_LABELS } from '$lib/menu/plan';
 	import { computeBudget } from '$lib/budget/budget';
@@ -97,6 +98,28 @@
 		removeKey(STORAGE_KEY);
 		markCampDirty();
 	}
+
+	/**
+	 * What the Pfadi already owns.
+	 *
+	 * Marked by name, not by position — the stockroom has bouillon, not
+	 * «die Bouillon vom Grosseinkauf». One mark covers every run.
+	 */
+	const SOURCE_KEY = 'einkauf-herkunft';
+	// Read once at startup, then owned by this page: nothing else writes it.
+	let sources = $state<Set<string>>(sanitizeSources(readJson(SOURCE_KEY, isStringArray)));
+
+	function flipSource(name: string) {
+		sources = toggleSource(sources, name);
+		writeJson(SOURCE_KEY, [...sources]);
+		markCampDirty();
+	}
+
+	/** Everything marked, as rows to pack rather than rows to buy. */
+	const fromStore = $derived.by(() => {
+		if (!shopping) return [];
+		return splitBySource(allItems(shopping), sources).fetch;
+	});
 
 	const checkedCount = $derived.by(() => {
 		if (!shopping) return 0;
@@ -310,6 +333,50 @@
 		{/if}
 
 		{#if shopping}
+			<!--
+				Aus dem Materialraum.
+
+				A marked item must not simply vanish from the list: then it
+				stops being bought *and* stops being packed, which is worse
+				than buying it twice. It becomes a packing list instead, with
+				its own ticks, above everything that still has to be bought.
+			-->
+			{#if fromStore.length > 0}
+				<section class="ec-card mt-6">
+					<header
+						class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
+					>
+						<h2 class="font-semibold text-gray-900">📦 Aus dem Materialraum mitnehmen</h2>
+						<span class="text-xs text-gray-400">
+							{fromStore.length} Position{fromStore.length === 1 ? '' : 'en'} · nicht einkaufen
+						</span>
+					</header>
+					<ul class="divide-y divide-gray-50">
+						{#each fromStore as item (item.key)}
+							<li class="flex items-center gap-2 px-4 py-1.5 text-sm hover:bg-gray-50">
+								<input
+									type="checkbox"
+									class="rounded"
+									checked={checked.has(item.key)}
+									onchange={() => toggle(item.key)}
+								/>
+								<span
+									class={checked.has(item.key) ? 'text-gray-400 line-through' : 'text-gray-800'}
+								>
+									<strong>{fmt(item.needed, item.unit)}</strong>
+									{item.name}
+								</span>
+								<button
+									class="ml-auto rounded-full px-2 py-0.5 text-[11px] text-gray-400 hover:bg-gray-200 hover:text-gray-700"
+									title="Doch einkaufen"
+									onclick={() => flipSource(item.name)}>doch kaufen</button
+								>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+
 			<!-- ========== View 1: by shopping run ========== -->
 			{#if view === 'einkaufstag'}
 				<div class="mt-6 space-y-5">
@@ -335,7 +402,7 @@
 										{STORE_LABELS[cat.category]}
 									</div>
 									<ul class="mt-1.5 space-y-1">
-										{#each cat.items as item (item.name + '|' + item.unit)}
+										{#each splitBySource(cat.items, sources).buy as item (item.name + '|' + item.unit)}
 											{@const key = itemKey(run.id, item.name, item.unit)}
 											<li
 												class="flex items-center gap-2 rounded-lg px-1 py-0.5 text-sm hover:bg-gray-50"
@@ -352,9 +419,14 @@
 													<strong>{item.packs} × {item.packLabel}</strong>
 													{item.name}
 												</span>
-												<span class="ml-auto text-xs text-gray-400"
-													>Bedarf {fmt(item.needed, item.unit)}</span
-												>
+												<span class="ml-auto flex items-center gap-2 text-xs text-gray-400">
+													<span>Bedarf {fmt(item.needed, item.unit)}</span>
+													<button
+														class="rounded-full px-2 py-0.5 text-[11px] text-gray-400 hover:bg-gray-200 hover:text-gray-700"
+														title="Haben wir schon im Materialraum – nicht einkaufen, nur mitnehmen"
+														onclick={() => flipSource(item.name)}>haben wir</button
+													>
+												</span>
 											</li>
 										{/each}
 									</ul>
@@ -376,7 +448,7 @@
 								<span class="text-xs text-gray-400">{group.items.length} Positionen</span>
 							</header>
 							<ul class="divide-y divide-gray-50">
-								{#each group.items as item (item.key)}
+								{#each splitBySource(group.items, sources).buy as item (item.key)}
 									<li class="flex items-center gap-2 px-4 py-1.5 text-sm hover:bg-gray-50">
 										<input
 											type="checkbox"
