@@ -11,6 +11,7 @@
 	 * shopping list uses, shown per dish — a cook standing at the kettle needs
 	 * the amount for *this* meal, not the camp's total order.
 	 */
+	import { browser } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -129,8 +130,17 @@
 		patch({ persons: Number.isFinite(n) && n > 0 && n !== heads ? n : null });
 	}
 
+	/**
+	 * Back to wherever this meal was opened from.
+	 *
+	 * A meal is reached from the list and from the calendar, and landing in
+	 * the list after clicking a block in the calendar is losing your place.
+	 * So: step back through history when there is a step to take, and fall
+	 * back to the list only for a meal opened from a bookmark or a link.
+	 */
 	function back() {
-		void goto(resolve('/menu'));
+		if (browser && history.length > 1) history.back();
+		else void goto(resolve('/menu'));
 	}
 </script>
 

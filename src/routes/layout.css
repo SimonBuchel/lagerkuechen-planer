@@ -273,7 +273,7 @@ body {
 	width: 18px;
 	height: 18px;
 	font-size: 0.5rem;
-	border: 1px solid rgba(255, 255, 255, 0.7);
+	box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
 }
 
 /**
@@ -285,13 +285,13 @@ body {
  */
 .ec-block {
 	position: absolute;
-	left: 0;
-	right: 0;
+	left: 3px;
+	right: 3px;
 	overflow: hidden;
-	padding: 3px 6px;
+	padding: 4px 8px;
 	text-align: left;
-	border-bottom: 1px solid #fff;
-	transition: background-color 0.1s ease;
+	border-radius: 4px;
+	transition: background-color 0.12s ease;
 }
 
 /**
@@ -300,7 +300,7 @@ body {
  * something else — a hard red edge.
  */
 .ec-block--alarm {
-	box-shadow: inset 4px 0 0 0 var(--color-ec-error);
+	box-shadow: inset 3px 0 0 0 var(--color-ec-error);
 }
 
 /* --------------------------------------------------------------------------
@@ -343,9 +343,9 @@ body {
 .ec-grid__dayhead {
 	padding: 10px 8px;
 	text-align: center;
-	font-size: 0.875rem;
+	font-size: 0.8125rem;
+	font-weight: 500;
 	color: var(--ec-text-medium);
-	border-left: 1px solid var(--ec-border);
 	border-bottom: 1px solid var(--ec-border);
 }
 

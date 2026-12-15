@@ -75,21 +75,22 @@ export const TAG_STYLES: Record<
 		bar: 'bg-gray-300',
 		chip: 'bg-gray-100 text-gray-600',
 		swatch: 'bg-gray-300',
-		// eCamp fills a block flat and writes on it in near-black; these are
-		// the same weights, picked so text stays readable on each fill.
-		block: 'bg-[#bdbdbd] text-black/80 hover:bg-[#b0b0b0]'
+		// Flat tonal fills, as eCamp draws a block: one calm colour, dark
+		// text on it, no outline. Light enough that a wall of them reads as
+		// a plan rather than as a warning.
+		block: 'bg-[#e2e5e9] text-[#2f3337] hover:bg-[#d5d9de]'
 	},
 	vegi: {
 		bar: 'bg-yellow-400',
 		chip: 'bg-yellow-100 text-yellow-800',
 		swatch: 'bg-yellow-400',
-		block: 'bg-[#f5d76e] text-black/80 hover:bg-[#efcd54]'
+		block: 'bg-[#fde9a9] text-[#5a4708] hover:bg-[#fbdf8c]'
 	},
 	vegan: {
 		bar: 'bg-green-500',
 		chip: 'bg-green-100 text-green-800',
 		swatch: 'bg-green-500',
-		block: 'bg-[#9ccc9c] text-black/80 hover:bg-[#8cc18c]'
+		block: 'bg-[#cbe8cf] text-[#1f4d28] hover:bg-[#b9e0bf]'
 	}
 };
 

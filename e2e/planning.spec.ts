@@ -86,6 +86,11 @@ test('Ein Block im Kalender öffnet das Menü', async ({ page }) => {
 		.click();
 	await expect(page).toHaveURL(/\/menu\/\d+\/zmorge/);
 	await expect(page.getByRole('heading', { name: 'Birchermüesli' })).toBeVisible();
+
+	// And back goes back to the calendar, not to the list: the arrow returns
+	// you where you came from.
+	await page.getByRole('button', { name: 'Zurück zum Menüplan' }).click();
+	await expect(page).toHaveURL(/\/kalender/);
 });
 
 test('Der Einkauf folgt aus dem Menüplan', async ({ page }) => {

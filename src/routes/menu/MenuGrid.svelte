@@ -88,15 +88,23 @@
 </script>
 
 <div class="ec-card overflow-hidden">
+	<!--
+		One scroller, so the hour gutter and the days stay in step.
+
+		The columns share the width rather than each taking a fixed slice: a
+		three-day camp fills the page instead of leaving two thirds of it
+		empty, and a fortnight keeps every column wide enough to read and
+		scrolls sideways.
+	-->
 	<div class="overflow-x-auto">
-		<div class="flex min-w-max">
+		<div class="flex" style="min-width: {Math.min(days.length, 7) * 160 + 56}px">
 			<!-- The hour axis, once on the left. -->
-			<div class="w-12 shrink-0 bg-white">
-				<div class="h-10 border-b border-black/10"></div>
+			<div class="w-14 shrink-0">
+				<div class="h-11"></div>
 				<div class="relative" style="height: {gridHeight}px">
 					{#each axis.hours as hour (hour)}
 						<span
-							class="absolute right-1.5 -translate-y-1/2 text-[11px] text-black/40 tabular-nums"
+							class="absolute right-2 -translate-y-1/2 text-[11px] font-medium text-black/35 tabular-nums"
 							style="top: {y(hour * 60 - axis.fromMinute)}px"
 						>
 							{String(hour).padStart(2, '0')}:00
@@ -106,18 +114,16 @@
 			</div>
 
 			{#each columns as day (day.index)}
-				<div class="w-[232px] shrink-0 border-l border-black/10">
-					<div
-						class="ec-grid__dayhead flex h-10 items-center justify-center text-[13px] font-medium"
-					>
+				<div class="flex-1 basis-0 border-l border-black/[0.06]">
+					<div class="ec-grid__dayhead flex h-11 items-center justify-center">
 						{day.label}
 					</div>
 
-					<div class="relative bg-white" style="height: {gridHeight}px">
+					<div class="relative" style="height: {gridHeight + 12}px">
 						<!-- Hour lines, so a block's time can be read off the grid. -->
 						{#each axis.hours as hour (hour)}
 							<div
-								class="absolute inset-x-0 border-t border-black/[0.07]"
+								class="absolute inset-x-0 border-t border-black/[0.06]"
 								style="top: {y(hour * 60 - axis.fromMinute)}px"
 							></div>
 						{/each}
@@ -134,15 +140,16 @@
 									class="ec-block {TAG_STYLES[tagOf(day.index, meal)].block} {alarming(meal)
 										? 'ec-block--alarm'
 										: ''}"
-									style="top: {y(block.offset)}px; height: {Math.max(y(block.duration) - 2, 24)}px"
+									style="top: {y(block.offset)}px; height: {Math.max(y(block.duration) - 3, 24)}px"
 								>
-									<span class="block truncate text-[12px] leading-tight font-semibold">
-										<span class="tabular-nums">{day.index + 1}.{day.ordinalOf.get(block.slot)}</span
+									<span class="block truncate text-[12.5px] leading-snug font-medium">
+										<span class="tabular-nums opacity-55"
+											>{day.index + 1}.{day.ordinalOf.get(block.slot)}</span
 										>
-										ES: {meal.recipe?.name}
+										{meal.recipe?.name}
 									</span>
 									{#if cooks.length}
-										<span class="absolute right-1 bottom-1 flex gap-0.5">
+										<span class="absolute right-1.5 bottom-1.5 flex gap-0.5">
 											{#each cooks as cook (cook.accountId)}
 												<span class="ec-avatar ec-avatar--xs" title={memberLabel(cook)}
 													>{initialsOf(memberLabel(cook))}</span
