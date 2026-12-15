@@ -60,10 +60,16 @@ export function markCampDirty(): void {
 	dirt.revision += 1;
 }
 
-/** The name a camp gets when nobody has given it one. */
+/**
+ * The name a camp gets when nobody has given it one: its start date.
+ *
+ * Just the date. It stands in a navigation tab beside the camp's sections,
+ * where eCamp puts «LeiLa 4» — a placeholder that reads «Lager vom …» there
+ * is three words of nothing, and it crowds out the sections next to it.
+ */
 export function defaultCampName(program: ParsedProgram | null): string {
 	const [year, month, day] = campDates(program).startDate.split('-');
-	return `Lager vom ${day}.${month}.${year}`;
+	return `${day}.${month}.${year}`;
 }
 
 /**

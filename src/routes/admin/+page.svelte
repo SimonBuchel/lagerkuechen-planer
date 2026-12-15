@@ -285,6 +285,14 @@
 				</label>
 			</div>
 			<div class="mt-4 flex flex-wrap items-center gap-3">
+				<!--
+					The programme has no tab of its own any more — a camp is
+					imported once and then planned. It still has to be
+					reachable when the programme changes, and this is where a
+					leader looks for what belongs to the camp rather than to
+					the menu.
+				-->
+				<a class="ec-btn ec-btn--text" href={resolve('/import')}>Programm neu importieren</a>
 				<button class="ec-btn ec-btn--text text-ec-error" disabled={deleting} onclick={removeCamp}>
 					{deleting ? 'Löschen …' : 'Lager löschen'}
 				</button>

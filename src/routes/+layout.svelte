@@ -115,22 +115,28 @@
 		{ href: '/kalender', key: 'nav.menu' },
 		{ href: '/einkauf', key: 'nav.einkauf' },
 		{ href: '/dossier', key: 'nav.dossier' },
-		{ href: '/import', key: 'nav.import' },
 		{ href: '/admin', key: 'nav.admin' }
 	] as const;
 
 	/**
-	 * eCamp labels every tab with an icon. Emoji rather than an icon font:
-	 * the app ships no icon set, and a font would be another request and
-	 * another thing the content-security policy has to allow.
+	 * eCamp labels every tab with an icon, drawn in the same white as the
+	 * label beside it. These are paths rather than emoji: emoji come in
+	 * somebody else's colours and at somebody else's weight, and a row of
+	 * them is the one thing that made our bar look unlike eCamp's. An icon
+	 * font would be another request and another thing the content-security
+	 * policy has to allow, so: six paths, inline.
 	 */
 	const NAV_ICONS: Record<string, string> = {
-		'/import': '📥',
-		'/menu': '🏕️',
-		'/kalender': '📅',
-		'/einkauf': '🛒',
-		'/dossier': '📖',
-		'/admin': '⚙️'
+		// A tent.
+		'/menu': 'M12 3.5 21 20H3zM12 9v11',
+		// Four panes, as eCamp marks its programme.
+		'/kalender': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+		// A basket on wheels.
+		'/einkauf': 'M3 4h2l2.6 10.4a1 1 0 0 0 1 .8h8.2a1 1 0 0 0 1-.8L20 7H6M9 20h.01M17 20h.01',
+		// An open book.
+		'/dossier': 'M12 6.5S10 4.5 4 4.5v13c6 0 8 2 8 2s2-2 8-2v-13c-6 0-8 2-8 2zM12 6.5v13',
+		// Sliders, as an admin panel is drawn.
+		'/admin': 'M4 7h10M18 7h2M4 17h4M12 17h8M16 4.5v5M8 14.5v5'
 	};
 
 	/** The routes that are inside a camp, as opposed to around it. */
@@ -158,9 +164,38 @@
 		session.program !== null && CAMP_ROUTES.some((r) => page.url.pathname.startsWith(r))
 	);
 
+	/**
+	 * What the camp's tab says.
+	 *
+	 * The camp's name and nothing else, as eCamp's tab says «LeiLa 4». Camps
+	 * created before the default name was shortened still carry «Lager vom»
+	 * in front of their date; that is a placeholder nobody typed, so the tab
+	 * drops it rather than spending its width on it.
+	 */
+	const campLabel = $derived(
+		(session.campName ?? tr('nav.lager')).replace(/^Lager vom /, '') || tr('nav.lager')
+	);
+
 	/** Initials for the avatar: from the signed-in address, else the app's own. */
 	const avatar = $derived(data.email ? (data.email.slice(0, 2).toUpperCase() ?? 'LK') : 'LK');
 </script>
+
+{#snippet navIcon(d: string, size: number)}
+	<svg
+		width={size}
+		height={size}
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="1.6"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		aria-hidden="true"
+		class="shrink-0 opacity-90"
+	>
+		<path {d} />
+	</svg>
+{/snippet}
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
@@ -172,12 +207,16 @@
 		have to re-orient.
 	-->
 	<header class="bg-ec-navbar text-white">
-		<nav class="mx-auto flex h-14 max-w-[1400px] items-stretch px-0">
+		<nav class="flex h-14 items-stretch">
 			<a
 				href={data.email ? resolve('/meine-lager') : resolve('/login')}
-				class="flex shrink-0 items-center gap-2 px-4 text-[15px] font-semibold hover:bg-white/10"
+				class="flex shrink-0 items-center gap-2 pr-5 pl-4 text-[15px] font-semibold hover:bg-white/10"
 			>
-				<span aria-hidden="true">🍲</span>
+				{@render navIcon(
+					// A pot with two handles and steam: the product's own mark.
+					'M4 10.5h16V14a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM2 11.5h2M20 11.5h2M10 8c0-1.2 1.4-1.4 1.4-2.8M14 8c0-1.2 1.4-1.4 1.4-2.8',
+					22
+				)}
 				<span class="hidden sm:inline">Lagerküche</span>
 			</a>
 
@@ -186,21 +225,21 @@
 				<a
 					href={resolve('/menu')}
 					aria-current={onCampTab ? 'page' : undefined}
-					class="flex max-w-[14rem] shrink-0 items-center gap-1.5 px-3 text-sm whitespace-nowrap
-						{onCampTab ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}"
+					class="flex max-w-[14rem] shrink-0 items-center gap-2 px-4 text-sm whitespace-nowrap
+						{onCampTab ? 'bg-white/[0.14] font-medium' : 'hover:bg-white/10'}"
 				>
-					<span aria-hidden="true" class="text-base">🏕️</span>
-					<span class="truncate">{session.campName ?? tr('nav.lager')}</span>
+					{@render navIcon(NAV_ICONS['/menu'], 18)}
+					<span class="truncate">{campLabel}</span>
 				</a>
 
 				{#each links as l (l.href)}
 					<a
 						href={resolve(l.href)}
 						aria-current={page.url.pathname === l.href ? 'page' : undefined}
-						class="flex shrink-0 items-center gap-1.5 px-3 text-sm whitespace-nowrap transition-colors
-							{page.url.pathname === l.href ? 'bg-white/15 font-medium' : 'hover:bg-white/10'}"
+						class="flex shrink-0 items-center gap-2 px-4 text-sm whitespace-nowrap transition-colors
+							{page.url.pathname === l.href ? 'bg-white/[0.14] font-medium' : 'hover:bg-white/10'}"
 					>
-						<span aria-hidden="true" class="text-base">{NAV_ICONS[l.href]}</span>
+						{@render navIcon(NAV_ICONS[l.href], 18)}
 						<span class="hidden md:inline">{tr(l.key)}</span>
 					</a>
 				{/each}
@@ -212,17 +251,18 @@
 					<button
 						type="button"
 						onclick={retryAutosave}
-						class="shrink-0 rounded px-2 py-1 text-xs font-medium text-ec-warning hover:bg-white/10"
+						class="shrink-0 self-center rounded px-2 py-1 text-xs font-medium text-ec-warning hover:bg-white/10"
 						title={saveState.error ?? ''}
 					>
 						Nicht gespeichert · nochmals
 					</button>
 				{:else if saveState.status === 'saving' || saveState.status === 'pending'}
-					<span class="shrink-0 px-2 text-xs text-white/60">Speichert …</span>
+					<span class="shrink-0 self-center px-2 text-xs text-white/60">Speichert …</span>
 				{:else if saveState.status === 'local'}
-					<span class="shrink-0 px-2 text-xs text-white/60" title="Nur in diesem Browser">
-						Lokal
-					</span>
+					<span
+						class="shrink-0 self-center px-2 text-xs text-white/60"
+						title="Nur in diesem Browser">Lokal</span
+					>
 				{/if}
 			{/if}
 
