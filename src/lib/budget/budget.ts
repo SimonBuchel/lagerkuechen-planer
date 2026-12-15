@@ -4,7 +4,8 @@
  * target. Pure functions; prices are estimates the user can override.
  */
 
-import { MENU_SLOTS, recipeById, type MenuPlan } from '../menu/plan';
+import { MENU_SLOTS, type MenuPlan } from '../menu/plan';
+import { defaultMeta, mealRecipe, readMeta, type MealMeta } from '../menu/meta';
 import { scaleRecipe } from '../recipes/scale';
 import { totalHeadcount } from '../quantities/scale';
 import type { ActivityLevel, DietComposition, PersonGroup } from '../quantities/types';
@@ -49,8 +50,13 @@ function round2(x: number): number {
 }
 
 /** Cost of one scaled recipe from its ingredient amounts and the price table. */
-function recipeCost(recipeId: string, ctx: BudgetContext, isFirstDay: boolean): number {
-	const recipe = recipeById(recipeId);
+function recipeCost(
+	recipeId: string,
+	ctx: BudgetContext,
+	isFirstDay: boolean,
+	meta?: MealMeta
+): number {
+	const recipe = mealRecipe(meta ?? defaultMeta(), recipeId);
 	if (!recipe) return 0;
 	const scaled = scaleRecipe(recipe, {
 		groups: ctx.groups,
@@ -74,13 +80,14 @@ export function computeBudget(plan: MenuPlan, ctx: BudgetContext): BudgetSummary
 		const meals: MealCost[] = [];
 		for (const slot of MENU_SLOTS) {
 			const recipeId = day.slots[slot];
-			const recipe = recipeById(recipeId);
+			const meta = readMeta(plan, i, slot);
+			const recipe = mealRecipe(meta, recipeId);
 			if (!recipe) continue;
 			meals.push({
 				slot,
 				recipeId: recipe.id,
 				recipeName: recipe.name,
-				cost: round2(recipeCost(recipe.id, ctx, i === 0))
+				cost: round2(recipeCost(recipe.id, ctx, i === 0, meta))
 			});
 		}
 		const total = round2(meals.reduce((s, m) => s + m.cost, 0));

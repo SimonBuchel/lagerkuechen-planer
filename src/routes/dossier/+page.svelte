@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ensurePlan, session } from '$lib/stores/session.svelte';
-	import { MENU_SLOTS, recipeById, SLOT_LABELS } from '$lib/menu/plan';
+	import { MENU_SLOTS, SLOT_LABELS } from '$lib/menu/plan';
+	import { mealRecipe, readMeta } from '$lib/menu/meta';
 	import { scaleRecipe } from '$lib/recipes/scale';
 	import { buildShoppingList } from '$lib/shopping/aggregate';
 	import { STORE_LABELS } from '$lib/shopping/types';
@@ -39,7 +40,7 @@
 		if (!plan) return [];
 		return plan.days.map((d, i) => {
 			const meals = MENU_SLOTS.map((slot) => {
-				const recipe = recipeById(d.slots[slot]);
+				const recipe = mealRecipe(readMeta(plan, i, slot), d.slots[slot]);
 				if (!recipe) return null;
 				const scaled = scaleRecipe(recipe, {
 					groups: ctx.groups,

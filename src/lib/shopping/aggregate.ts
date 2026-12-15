@@ -6,7 +6,8 @@
  */
 
 import type { AllergyProfile } from '../allergens/types';
-import { MENU_SLOTS, recipeById, type MenuPlan } from '../menu/plan';
+import { MENU_SLOTS, type MenuPlan } from '../menu/plan';
+import { mealRecipe, readMeta } from '../menu/meta';
 import { scaleRecipe } from '../recipes/scale';
 import type {
 	ActivityLevel,
@@ -67,7 +68,9 @@ export function buildShoppingList(
 
 	plan.days.forEach((day, i) => {
 		for (const slot of MENU_SLOTS) {
-			const recipe = recipeById(day.slots[slot]);
+			// The camp's own version of the recipe if it edited one, so an
+			// edit to the ingredients reaches the shopping list.
+			const recipe = mealRecipe(readMeta(plan, i, slot), day.slots[slot]);
 			if (!recipe) continue;
 			const scaled = scaleRecipe(recipe, {
 				groups: ctx.groups,

@@ -212,3 +212,39 @@ test('Die Personenzahl lässt sich nicht ins Absurde treiben', async ({ page }) 
 	// And it is still a usable number, not zero or blank.
 	await expect(page.getByText(/^2007$/)).toBeVisible();
 });
+
+test('a recipe can be adjusted for this meal without touching the library', async ({
+	page,
+	context
+}) => {
+	await signIn(context);
+	await seedCamp(page);
+
+	await page.goto('/menu/0/zmittag');
+	const first = page.getByRole('row').nth(1);
+	const amountBefore = await first.locator('td').first().innerText();
+
+	await page.getByRole('button', { name: 'Rezept anpassen' }).click();
+	const perPerson = page.getByLabel(/Menge pro Person/).first();
+	const was = Number(await perPerson.inputValue());
+	await perPerson.fill(String(was * 2));
+	await perPerson.blur();
+
+	// The scaled column follows the edit, and the meal is marked as this
+	// camp's own version.
+	await expect(first.locator('td').first()).not.toHaveText(amountBefore);
+	await expect(page.getByText('Für dieses Lager angepasst')).toBeVisible();
+
+	// It survives a reload, and the library is untouched: the recipe page
+	// still lists no recipe of our own.
+	await page.reload();
+	await expect(page.getByText('Für dieses Lager angepasst')).toBeVisible();
+	await page.goto('/rezepte');
+	await page.getByLabel('Art').selectOption('eigene');
+	await expect(page.getByText('Kein Rezept passt zur Suche.')).toBeVisible();
+
+	// Restoring the original puts it back.
+	await page.goto('/menu/0/zmittag');
+	await page.getByRole('button', { name: 'Original wiederherstellen' }).click();
+	await expect(page.getByRole('row').nth(1).locator('td').first()).toHaveText(amountBefore);
+});

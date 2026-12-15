@@ -12,7 +12,8 @@
 import { evaluateMeal } from '$lib/allergens/evaluate';
 import { mealDietStatus, vegiShare } from '$lib/menu/diet';
 import { recipeFit } from '$lib/menu/fit';
-import { CORE_SLOTS, MENU_SLOTS, recipeById, type MenuPlan } from '$lib/menu/plan';
+import { CORE_SLOTS, MENU_SLOTS, type MenuPlan } from '$lib/menu/plan';
+import { mealRecipe, readMeta } from '$lib/menu/meta';
 import { mealTimeFor } from '$lib/menu/times';
 import { checkEquipment } from '$lib/quantities/kessel';
 import { totalHeadcount } from '$lib/quantities/scale';
@@ -64,7 +65,7 @@ export function buildDayViews(
 
 		const meals = MENU_SLOTS.map((slot): MealView => {
 			const rid = d.slots[slot];
-			const recipe = recipeById(rid) ?? null;
+			const recipe = mealRecipe(readMeta(plan, i, slot), rid) ?? null;
 			const effects = hits.flatMap((h) =>
 				h.effects.filter((e) => e.slot === slot).map((e) => ({ reason: e.reason, rule: h.label }))
 			);

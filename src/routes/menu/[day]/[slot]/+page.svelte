@@ -17,11 +17,15 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { ensurePlan, session } from '$lib/stores/session.svelte';
-	import { MENU_SLOTS, SLOT_LABELS, recipeById, recipesForSlot } from '$lib/menu/plan';
+	import { MENU_SLOTS, SLOT_LABELS, recipesForSlot } from '$lib/menu/plan';
+	import { loadCustomRecipes, saveCustomRecipes } from '$lib/recipes/storage';
+	import type { Recipe } from '$lib/recipes/types';
+	import { baseQuantity } from '$lib/quantities/data';
 	import {
 		MEAL_STATUSES,
 		MEAL_TAGS,
 		effectiveTag,
+		mealRecipe,
 		STATUS_LABELS,
 		TAG_LABELS,
 		TAG_STYLES,
@@ -76,7 +80,121 @@
 
 	const meta = $derived(readMeta(session.plan, dayIndex, slot));
 	const rid = $derived(session.plan?.days[dayIndex]?.slots[slot] ?? null);
-	const recipe = $derived(rid ? (recipeById(rid) ?? null) : null);
+	// The camp's own version if it edited one here, the library's otherwise.
+	const recipe = $derived(rid ? (mealRecipe(meta, rid) ?? null) : null);
+
+	/** Whether this meal is cooked from a version only this camp has. */
+	const edited = $derived(meta.recipe !== null);
+
+	/**
+	 * Editing a recipe here changes *this meal*.
+	 *
+	 * A kitchen adjusts a recipe to its camp — more garlic, no nuts because
+	 * of TN-07, half the chilli because the Wölfe are coming. Writing that
+	 * back to the library would carry this camp's quirks into every camp
+	 * after it. So the first edit takes a copy; «Auch ins Rezept übernehmen»
+	 * is a separate, deliberate act.
+	 */
+	function editRecipe(change: (draft: Recipe) => void) {
+		const base = recipe;
+		if (!base) return;
+		const draft = structuredClone($state.snapshot(base)) as Recipe;
+		change(draft);
+		patch({ recipe: draft });
+	}
+
+	function setIngredient(index: number, field: 'name' | 'amountPerPerson', value: string) {
+		editRecipe((draft) => {
+			const ing = draft.ingredients[index];
+			if (!ing) return;
+			if (field === 'name') ing.name = value.slice(0, 80);
+			else {
+				const n = Number(value.replace(',', '.'));
+				if (Number.isFinite(n) && n >= 0) {
+					ing.amountPerPerson = n;
+					// A per-person amount typed here wins over the built-in
+					// base quantity, or the number would simply not take.
+					delete ing.baseKey;
+				}
+			}
+		});
+	}
+
+	function dropIngredient(index: number) {
+		editRecipe((draft) => void draft.ingredients.splice(index, 1));
+	}
+
+	function addIngredient() {
+		editRecipe((draft) =>
+			draft.ingredients.push({
+				name: '',
+				amountPerPerson: 50,
+				unit: 'g',
+				dietClass: 'neutral',
+				allergens: [],
+				perishability: 'lagerfaehig'
+			})
+		);
+	}
+
+	function setSteps(text: string) {
+		editRecipe((draft) => {
+			draft.steps = text
+				.split('\n')
+				.map((line) => line.trim())
+				.filter(Boolean);
+		});
+	}
+
+	/** Throws this camp's version away and goes back to the library's. */
+	function resetRecipe() {
+		patch({ recipe: null });
+	}
+
+	/**
+	 * Promotes this camp's version into the library, for every camp after.
+	 *
+	 * Kept separate and explicit: «das Rezept ist hier besser geworden» and
+	 * «das passt zu diesem Lager» look identical while you are typing, and
+	 * only the cook knows which one it was.
+	 */
+	let promoted = $state(false);
+
+	/** Whether the recipe blocks are showing fields instead of text. */
+	let editingRecipe = $state(false);
+
+	/**
+	 * Opens the fields, taking the camp's copy first.
+	 *
+	 * The copy is *flattened*: a built-in ingredient may carry a `baseKey`
+	 * instead of an amount (`teigwaren` → 110 g/Pers.), and an empty field
+	 * showing «0» that silently drops the quantity on save is worse than no
+	 * editing at all.
+	 */
+	function startEditing() {
+		if (!recipe) return;
+		if (!edited) {
+			const draft = structuredClone($state.snapshot(recipe)) as Recipe;
+			for (const ing of draft.ingredients) {
+				if (!ing.baseKey) continue;
+				const base = baseQuantity(ing.baseKey);
+				if (base) {
+					ing.amountPerPerson = base.amount;
+					ing.unit = base.unit;
+				}
+				delete ing.baseKey;
+			}
+			patch({ recipe: draft });
+		}
+		editingRecipe = true;
+	}
+	function promoteRecipe() {
+		const own = meta.recipe;
+		if (!own) return;
+		const library = loadCustomRecipes();
+		saveCustomRecipes([...library.filter((r) => r.id !== own.id), own]);
+		promoted = true;
+	}
 	const options = $derived(valid ? recipesForSlot(slot) : []);
 
 	const heads = $derived(totalHeadcount(ctx.groups));
@@ -602,6 +720,34 @@
 {/snippet}
 
 {#snippet zutaten()}
+	<!--
+		The recipe is editable where it is read.
+
+		A kitchen that spots «das reicht nie für 31» reads it here, at the
+		stove, and had to go to the Rezepte page to change it — which changed
+		it for every camp after, too. Now it changes here, for this meal, and
+		carrying it into the library is a separate button.
+	-->
+	{#if recipe}
+		<div class="flex flex-wrap items-center gap-2 border-b border-gray-50 px-4 py-2">
+			<button
+				class="ec-btn ec-btn--text text-xs"
+				onclick={() => (editingRecipe ? (editingRecipe = false) : startEditing())}
+				>{editingRecipe ? '✓ Fertig' : '✎ Rezept anpassen'}</button
+			>
+			{#if edited}
+				<span class="rounded-full bg-ec-primary/10 px-2 py-0.5 text-xs text-ec-primary"
+					>Für dieses Lager angepasst</span
+				>
+				<button class="ec-btn ec-btn--text text-xs" onclick={promoteRecipe} disabled={promoted}
+					>{promoted ? 'Im Rezept gespeichert ✓' : 'Auch ins Rezept übernehmen'}</button
+				>
+				<button class="ec-btn ec-btn--text text-xs text-ec-error" onclick={resetRecipe}
+					>Original wiederherstellen</button
+				>
+			{/if}
+		</div>
+	{/if}
 	{#if !scaled}
 		<p class="px-4 py-6 text-sm text-gray-500">
 			Noch kein Gericht gewählt — darum auch keine Zutaten.
@@ -616,24 +762,73 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each scaled.ingredients as ing (ing.name)}
+				{#each scaled.ingredients as ing, i (i)}
 					<tr>
 						<td class="text-right font-medium tabular-nums">{formatAmount(ing.amount, ing.unit)}</td
 						>
-						<td>{ing.name}</td>
-						<td class="text-xs text-gray-500">
-							{ing.allergens.map((a) => allergenLabel(a)).join(', ') || '—'}
+						<td>
+							{#if editingRecipe && recipe}
+								<input
+									class="w-full rounded border-gray-300 py-1 text-sm"
+									aria-label="Zutat {i + 1}"
+									value={recipe.ingredients[i]?.name ?? ing.name}
+									onchange={(e) => setIngredient(i, 'name', e.currentTarget.value)}
+								/>
+							{:else}
+								{ing.name}
+							{/if}
 						</td>
+						{#if editingRecipe && recipe}
+							<td class="whitespace-nowrap">
+								<input
+									class="w-24 rounded border-gray-300 py-1 text-right text-sm tabular-nums"
+									type="number"
+									min="0"
+									step="any"
+									aria-label="Menge pro Person für {ing.name}"
+									value={recipe.ingredients[i]?.amountPerPerson ?? 0}
+									onchange={(e) => setIngredient(i, 'amountPerPerson', e.currentTarget.value)}
+								/>
+								<span class="text-xs text-gray-400">{ing.unit}/Pers.</span>
+								<button
+									class="ml-1 px-1 text-gray-300 hover:text-ec-error"
+									title="Zutat entfernen"
+									onclick={() => dropIngredient(i)}>✕</button
+								>
+							</td>
+						{:else}
+							<td class="text-xs text-gray-500">
+								{ing.allergens.map((a) => allergenLabel(a)).join(', ') || '—'}
+							</td>
+						{/if}
 					</tr>
 				{/each}
 			</tbody>
 		</table>
+		{#if editingRecipe}
+			<div class="flex flex-wrap items-center gap-3 px-4 py-3">
+				<button class="ec-btn ec-btn--outlined text-xs" onclick={addIngredient}>+ Zutat</button>
+				<p class="text-xs text-gray-400">
+					Mengen gelten pro Person; die Tabelle rechnet auf {persons} hoch. Allergene übernimmt der Planer
+					weiter aus dem Rezept.
+				</p>
+			</div>
+		{/if}
 	{/if}
 {/snippet}
 
 {#snippet zubereitung()}
 	<div class="px-4 py-4">
-		{#if recipe}
+		{#if recipe && editingRecipe}
+			<textarea
+				class="w-full rounded-lg border-gray-300 text-sm"
+				rows={Math.max(4, recipe.steps.length + 1)}
+				aria-label="Zubereitung"
+				placeholder="Eine Zeile pro Schritt."
+				value={recipe.steps.join('\n')}
+				onchange={(e) => setSteps(e.currentTarget.value)}></textarea>
+			<p class="mt-1 text-xs text-gray-400">Eine Zeile pro Schritt.</p>
+		{:else if recipe}
 			<ol class="list-decimal space-y-1 pl-5 text-sm text-gray-700">
 				{#each recipe.steps as step, i (i)}<li>{step}</li>{/each}
 			</ol>

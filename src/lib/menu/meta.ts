@@ -15,6 +15,9 @@
  */
 
 import { sanitizeBlocks, type BlockId } from './blocks';
+import { validateCustomRecipe } from '../recipes/library';
+import { recipeById } from '../recipes/registry';
+import type { Recipe } from '../recipes/types';
 import type { MealSlot } from '../rules/types';
 
 /** Where a meal stands in the kitchen's own workflow. */
@@ -46,6 +49,15 @@ export interface MealMeta {
 	blocks: BlockId[] | null;
 	/** When the cooking starts, `HH:MM`, or `null` to go by the programme. */
 	startsAt: string | null;
+	/**
+	 * This camp's own version of the recipe, or `null` to use the library's.
+	 *
+	 * A kitchen adjusts a recipe to its camp — more garlic, no nuts because
+	 * of TN-07, half the chilli because the Wölfe are coming. That belongs
+	 * to this meal, not to the library, so it is stored here and the library
+	 * is only touched when somebody explicitly says so.
+	 */
+	recipe: Recipe | null;
 }
 
 export const STATUS_LABELS: Record<MealStatus, string> = {
@@ -134,8 +146,20 @@ export function defaultMeta(): MealMeta {
 		notes: '',
 		persons: null,
 		startsAt: null,
-		blocks: null
+		blocks: null,
+		recipe: null
 	};
+}
+
+/**
+ * The recipe a meal is actually cooked from.
+ *
+ * The camp's own version if it edited one, the library's otherwise. Every
+ * consumer — quantities, shopping, budget, dossier — goes through here, so
+ * an edit that changes the ingredients changes the shopping list too.
+ */
+export function mealRecipe(meta: MealMeta, recipeId: string | null): Recipe | undefined {
+	return meta.recipe ?? recipeById(recipeId);
 }
 
 /** The key a meal's metadata is stored under. */
@@ -153,7 +177,8 @@ export function metaIsEmpty(meta: MealMeta): boolean {
 		meta.notes.trim() === '' &&
 		meta.persons === null &&
 		meta.startsAt === null &&
-		meta.blocks === null
+		meta.blocks === null &&
+		meta.recipe === null
 	);
 }
 
@@ -204,8 +229,22 @@ export function sanitizeMeta(raw: unknown, knownCooks: ReadonlySet<string>): Mea
 		notes: typeof raw.notes === 'string' ? raw.notes.slice(0, META_LIMITS.notes) : '',
 		persons: asPersons(raw.persons),
 		startsAt: asClock(raw.startsAt),
-		blocks: sanitizeBlocks(raw.blocks)
+		blocks: sanitizeBlocks(raw.blocks),
+		recipe: sanitizeMealRecipe(raw.recipe)
 	};
+}
+
+/**
+ * The camp's own version of a recipe, if it edited one for this meal.
+ *
+ * Validated with the same rules as an imported recipe: this travels through
+ * the autosave and comes back from a server, so «it was ours when we wrote
+ * it» is not a reason to trust the shape of it.
+ */
+function sanitizeMealRecipe(raw: unknown): Recipe | null {
+	if (!isRecord(raw)) return null;
+	const candidate = raw as unknown as Recipe;
+	return validateCustomRecipe(candidate).length === 0 ? candidate : null;
 }
 
 /** Sanitizes a whole `day:slot → meta` map, dropping entries that say nothing. */
