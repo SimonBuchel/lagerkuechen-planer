@@ -76,8 +76,13 @@
 	/** Pixels per hour, as in eCamp: tight enough to see a fortnight's rhythm. */
 	const HOUR_HEIGHT = 44;
 
-	/** Times snap to this, so a dragged meal lands on a round minute. */
-	const SNAP = 5;
+	/**
+	 * Times snap to this, so a dragged meal lands on a round minute.
+	 *
+	 * A quarter of an hour, as in eCamp: fine enough to say «lunch at a
+	 * quarter past», coarse enough that a plan does not fill up with 10:23.
+	 */
+	const SNAP = 15;
 
 	/** The shortest a meal can be pulled, in minutes. */
 	const MIN_MINUTES = 15;
@@ -344,7 +349,7 @@
 						<!-- Where it would land, drawn before the blocks so it sits under them. -->
 						{#if over && drag && over.dayIndex === day.index}
 							<div
-								class="ec-block ec-block--ghost"
+								class="ec-block ec-block--ghost z-30"
 								style="top: {y(over.minute - axis.fromMinute)}px; height: {Math.max(
 									y(drag.length) - 2,
 									24
@@ -356,6 +361,15 @@
 							</div>
 						{/if}
 
+						<!--
+							Overlapping meals are staggered, not squeezed.
+
+							eCamp lets a later block start a step further right and run to
+							the edge of the day, lying over the one beneath it, rather than
+							halving both. The first block keeps the full width, so a day
+							with one clash still reads as a day and not as two thin lists,
+							and every block stays wide enough to show its dish.
+						-->
 						{#each day.placed as block (block.slot)}
 							{@const meal = day.bySlot.get(block.slot)}
 							{#if meal}
@@ -370,7 +384,8 @@
 									style="top: {y(block.offset)}px; height: {Math.max(
 										y(live) - 2,
 										34
-									)}px; left: {(block.lane / block.lanes) * 100}%; width: {100 / block.lanes}%"
+									)}px; left: {(block.lane / block.lanes) * 100}%; right: 0; z-index: {block.lane +
+										1}"
 								>
 									<button
 										type="button"

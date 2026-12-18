@@ -317,7 +317,9 @@ test('Ein Menü lässt sich am selben Tag auf eine andere Zeit schieben', async 
 
 	// Nothing came or went: the same meal simply happens at another hour.
 	await expect(column.locator('button.ec-block')).toHaveCount(before);
-	await expect(column.locator('button.ec-block[title*="10:2"]')).toHaveCount(1);
+	// On the quarter hour: the drop was at 10:30 less a couple of pixels of
+	// grab, and times snap to fifteen minutes as they do in eCamp.
+	await expect(column.locator('button.ec-block[title*="10:30"]')).toHaveCount(1);
 });
 
 test('Der Einkauf lässt sich auf eigene Listen verteilen', async ({ page }) => {
