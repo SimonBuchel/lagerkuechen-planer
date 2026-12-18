@@ -2,16 +2,44 @@
 	import { resolve } from '$app/paths';
 	import { ensurePlan, session } from '$lib/stores/session.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { isStringArray, readJson, removeKey, writeJson } from '$lib/storage/local';
+	import {
+		isStringArray,
+		readJson,
+		readUnknownJson,
+		removeKey,
+		writeJson
+	} from '$lib/storage/local';
 	import { sanitizeSources, splitBySource, toggleSource } from '$lib/shopping/sources';
+	import {
+		anyAssigned,
+		assign,
+		customListId,
+		groupByList,
+		listOf,
+		memberListId,
+		pruneAssignments,
+		sanitizeAssignments,
+		sanitizeLists,
+		type CustomList,
+		type ListId,
+		type ListOption
+	} from '$lib/shopping/lists';
+	import { memberLabel } from '$lib/members';
 	import { markCampDirty } from '$lib/client/autosave.svelte';
 	import { buildShoppingList } from '$lib/shopping/aggregate';
-	import { allItems, byStoreCategory, byUsageDay, itemCount, itemKey } from '$lib/shopping/views';
+	import {
+		allItems,
+		byStoreCategory,
+		byUsageDay,
+		itemCount,
+		itemKey,
+		mergeAcrossRuns
+	} from '$lib/shopping/views';
 	import { STORE_LABELS } from '$lib/shopping/types';
 	import { SLOT_LABELS } from '$lib/menu/plan';
 	import { computeBudget } from '$lib/budget/budget';
 
-	type View = 'einkaufstag' | 'lebensmittel' | 'gebrauchstag';
+	type View = 'einkaufstag' | 'lebensmittel' | 'gebrauchstag' | 'listen';
 	const VIEWS: { key: View; label: string; hint: string }[] = [
 		{
 			key: 'einkaufstag',
@@ -27,6 +55,11 @@
 			key: 'gebrauchstag',
 			label: '📅 Nach Gebrauchstag',
 			hint: 'Was an welchem Datum gebraucht wird – zum Bereitstellen in der Küche.'
+		},
+		{
+			key: 'listen',
+			label: '👥 Nach Liste',
+			hint: 'Wer holt was. Zuteilen ist freiwillig – alles Nichtzugeteilte bleibt auf der normalen Einkaufsliste.'
 		}
 	];
 
@@ -114,6 +147,70 @@
 		writeJson(SOURCE_KEY, [...sources]);
 		markCampDirty();
 	}
+
+	/**
+	 * Who holds which part of the shopping.
+	 *
+	 * Both halves are this page's own, like the stockroom marks above: the
+	 * lists a camp invents and the items it hands out are shopping, not
+	 * planning, and nothing else reads them.
+	 */
+	const LISTS_KEY = 'einkauf-listen';
+	const ASSIGN_KEY = 'einkauf-zuordnung';
+
+	let customLists = $state<CustomList[]>(sanitizeLists(readUnknownJson(LISTS_KEY)));
+	let assignments = $state<Map<string, ListId>>(sanitizeAssignments(readUnknownJson(ASSIGN_KEY)));
+	let newListName = $state('');
+
+	/** Every list an item can go on: the camp's people, then the hand-made ones. */
+	const listOptions = $derived<ListOption[]>([
+		...session.members.map((m) => ({ id: memberListId(m.accountId), label: memberLabel(m) })),
+		...customLists.map((l) => ({ id: customListId(l.id), label: l.name }))
+	]);
+
+	function persistLists() {
+		writeJson(LISTS_KEY, customLists);
+		writeJson(ASSIGN_KEY, [...assignments]);
+		markCampDirty();
+	}
+
+	function setList(name: string, list: ListId | null) {
+		assignments = assign(assignments, name, list);
+		persistLists();
+	}
+
+	function addList() {
+		const name = newListName.trim().slice(0, 60);
+		if (!name) return;
+		// An id of its own, so two lists may share a name without merging.
+		customLists = [...customLists, { id: crypto.randomUUID(), name }];
+		newListName = '';
+		persistLists();
+	}
+
+	/** Deleting a list returns its items to the plain one rather than hiding them. */
+	function removeList(id: string) {
+		customLists = customLists.filter((l) => l.id !== id);
+		assignments = pruneAssignments(
+			assignments,
+			listOptions.filter((o) => o.id !== customListId(id)).map((o) => o.id)
+		).assignments;
+		persistLists();
+	}
+
+	/** The buy half, grouped by who is fetching it. */
+	/**
+	 * The buy half, each ingredient once, grouped by who is fetching it.
+	 *
+	 * Merged across the runs first: whoever fetches the potatoes fetches all
+	 * of them, and three lines of «Kartoffeln» from three shopping days is a
+	 * worse answer to «what do I buy» than one line with the total.
+	 */
+	const listView = $derived.by(() => {
+		if (!shopping) return [];
+		const merged = mergeAcrossRuns(splitBySource(allItems(shopping), sources).buy);
+		return groupByList(merged, assignments, listOptions);
+	});
 
 	/** Everything marked, as rows to pack rather than rows to buy. */
 	const fromStore = $derived.by(() => {
@@ -315,7 +412,7 @@
 					>
 				{/each}
 			</div>
-			{#if activeHint}<p class="mt-2 text-sm text-gray-500">{activeHint}</p>{/if}
+			{#if activeHint}<p class="mt-2 text-sm text-white/70">{activeHint}</p>{/if}
 		</div>
 
 		<!--
@@ -474,7 +571,7 @@
 				</div>
 
 				<!-- ========== View 3: by usage day ========== -->
-			{:else}
+			{:else if view === 'gebrauchstag'}
 				<p class="mt-4 rounded-lg bg-ec-primary/5 px-3 py-2 text-xs text-ec-primary-dark">
 					Hier stehen die Mengen, die an diesem Tag <strong>verbraucht</strong> werden – nicht die Gebinde,
 					die du kaufst. Ein 5-kg-Sack Reis wird einmal gekauft und über mehrere Tage aufgebraucht. Zum
@@ -504,6 +601,103 @@
 									</li>
 								{/each}
 							</ul>
+						</section>
+					{/each}
+				</div>
+
+				<!-- ========== View 4: by list ========== -->
+			{:else if view === 'listen'}
+				<div class="mt-6 space-y-5">
+					<!--
+						The camp's own lists. Members are already here without being
+						invented; this is for the rest -- «Getränke», «Migros Dienstag»,
+						the neighbour who brings the eggs.
+					-->
+					<section class="ec-card px-4 py-3">
+						<div class="flex flex-wrap items-center gap-2">
+							<label class="text-sm font-medium text-gray-700" for="neue-liste">Eigene Liste</label>
+							<input
+								id="neue-liste"
+								class="min-w-0 flex-1 rounded-lg border-gray-300 py-1 text-sm"
+								placeholder="z. B. Getränke, Migros Dienstag"
+								maxlength="60"
+								bind:value={newListName}
+								onkeydown={(e) => {
+									if (e.key === 'Enter') {
+										e.preventDefault();
+										addList();
+									}
+								}}
+							/>
+							<button
+								class="ec-btn ec-btn--primary"
+								onclick={addList}
+								disabled={!newListName.trim()}>Hinzufügen</button
+							>
+						</div>
+						{#if customLists.length}
+							<div class="mt-2 flex flex-wrap gap-1.5">
+								{#each customLists as l (l.id)}
+									<span
+										class="inline-flex items-center gap-1 rounded-full bg-gray-100 py-1 pr-1 pl-2.5 text-xs text-gray-700"
+									>
+										{l.name}
+										<button
+											class="rounded-full px-1.5 text-gray-400 hover:bg-gray-200 hover:text-gray-700"
+											title="Liste entfernen – ihre Posten kommen zurück auf die Einkaufsliste"
+											onclick={() => removeList(l.id)}>×</button
+										>
+									</span>
+								{/each}
+							</div>
+						{/if}
+						{#if !anyAssigned(assignments)}
+							<p class="mt-2 text-xs text-gray-500">
+								Noch nichts zugeteilt – unten steht die ganz normale Einkaufsliste. Teile nur zu,
+								was wirklich jemand anderes holt.
+							</p>
+						{/if}
+					</section>
+
+					{#each listView as group (group.id ?? '__plain')}
+						<section class="ec-card">
+							<header
+								class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5"
+							>
+								<h2 class="font-semibold text-gray-900">
+									{group.id === null ? '🛒' : group.id.startsWith('member:') ? '👤' : '📋'}
+									{group.label}
+								</h2>
+								<span class="text-xs text-gray-400">{group.items.length} Positionen</span>
+							</header>
+							{#if group.items.length === 0}
+								<p class="px-4 py-3 text-sm text-gray-500">Alles zugeteilt.</p>
+							{:else}
+								<ul class="divide-y divide-gray-50">
+									{#each group.items as item (item.name + '|' + item.unit)}
+										<li class="flex flex-wrap items-center gap-2 px-4 py-1.5 text-sm">
+											<span class="text-gray-800">
+												<strong>{item.packs} × {item.packLabel}</strong>
+												{item.name}
+											</span>
+											<span class="text-xs text-gray-400">({STORE_LABELS[item.category]})</span>
+											{#if item.runs.length > 1}<span class="text-xs text-gray-400"
+													>· {item.runs.length} Einkäufe</span
+												>{/if}
+											<select
+												class="ml-auto rounded-lg border-gray-200 py-0.5 text-xs text-gray-600"
+												aria-label="Liste für {item.name}"
+												value={listOf(assignments, item.name) ?? ''}
+												onchange={(e) => setList(item.name, e.currentTarget.value || null)}
+											>
+												<option value="">Einkaufsliste</option>
+												{#each listOptions as o (o.id)}<option value={o.id}>{o.label}</option
+													>{/each}
+											</select>
+										</li>
+									{/each}
+								</ul>
+							{/if}
 						</section>
 					{/each}
 				</div>

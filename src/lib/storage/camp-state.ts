@@ -35,6 +35,12 @@ export interface CampState {
 	plan: unknown;
 	/** Which shopping-list lines are ticked off. */
 	checked: string[];
+	/** Ingredient names the Pfadi already owns, so they are fetched not bought. */
+	sources: string[];
+	/** The camp's hand-made shopping lists, as `{ id, name }`. */
+	lists: { id: string; name: string }[];
+	/** Which list each ingredient is on, as `[name, listId]` pairs. */
+	assignments: [string, string][];
 	/** Schema version, so a future change can migrate rather than guess. */
 	version: number;
 }
@@ -56,6 +62,38 @@ function stringList(value: unknown, max: number): string[] {
 	return value.filter((x): x is string => typeof x === 'string').slice(0, max);
 }
 
+/** Keeps only `{ id, name }` entries, both non-empty, capped in count. */
+function namedList(value: unknown, max: number): { id: string; name: string }[] {
+	if (!Array.isArray(value)) return [];
+	const out: { id: string; name: string }[] = [];
+	for (const entry of value) {
+		if (!isRecord(entry)) continue;
+		const id = text(entry.id, 64);
+		const name = text(entry.name, 60);
+		if (!id || !name) continue;
+		out.push({ id, name });
+		if (out.length >= max) break;
+	}
+	return out;
+}
+
+/** Keeps only `[string, string]` pairs, both non-empty, capped in count. */
+function pairList(value: unknown, max: number): [string, string][] {
+	if (!Array.isArray(value)) return [];
+	const out: [string, string][] = [];
+	for (const entry of value) {
+		if (!Array.isArray(entry) || entry.length !== 2) continue;
+		const [a, b] = entry;
+		if (typeof a !== 'string' || typeof b !== 'string') continue;
+		const left = a.trim().slice(0, 120);
+		const right = b.trim().slice(0, 80);
+		if (!left || !right) continue;
+		out.push([left, right]);
+		if (out.length >= max) break;
+	}
+	return out;
+}
+
 /**
  * Repairs any value into a `CampState`.
  *
@@ -71,6 +109,9 @@ export function sanitizeCampState(raw: unknown): CampState {
 		context: sanitizeCampContext(source.context, defaultCampContext()),
 		plan: source.plan ?? null,
 		checked: stringList(source.checked, 5000),
+		sources: stringList(source.sources, 2000),
+		lists: namedList(source.lists, 40),
+		assignments: pairList(source.assignments, 2000),
 		version: CAMP_STATE_VERSION
 	};
 }

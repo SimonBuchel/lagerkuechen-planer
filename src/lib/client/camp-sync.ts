@@ -10,9 +10,9 @@
 
 import { session, setProgram } from '$lib/stores/session.svelte';
 import { sanitizeCampContext } from '$lib/stores/context-schema';
-import { readJson, writeJson, isStringArray } from '$lib/storage/local';
+import { readJson, readUnknownJson, writeJson, isStringArray } from '$lib/storage/local';
 import { saveCampIdentity } from '$lib/storage/persist';
-import type { CampState } from '$lib/storage/camp-state';
+import { sanitizeCampState, type CampState } from '$lib/storage/camp-state';
 import { listMembers, type CampPayload } from './camps';
 import type { ParsedProgram } from '$lib/parser/types';
 import type { MenuPlan } from '$lib/menu/plan';
@@ -20,6 +20,11 @@ import { sanitizeMetaMap } from '$lib/menu/meta';
 
 /** The key the shopping list keeps its ticks under. */
 const CHECKED_KEY = 'einkauf-checked';
+
+/** And the three other things the shopping page owns, saved with the camp. */
+const SOURCE_KEY = 'einkauf-herkunft';
+const LISTS_KEY = 'einkauf-listen';
+const ASSIGN_KEY = 'einkauf-zuordnung';
 
 /** The key the camp context is mirrored to, so a reload keeps it. */
 const CONTEXT_KEY = 'camp-context';
@@ -64,6 +69,11 @@ export function snapshot(name: string, place: string | null): CampPayload {
 		context: session.context,
 		plan: session.plan,
 		checked: readJson<string[]>(CHECKED_KEY, isStringArray) ?? [],
+		sources: readJson<string[]>(SOURCE_KEY, isStringArray) ?? [],
+		// Both go out the way the page stores them and are checked on the way
+		// in, like everything else here.
+		lists: (readUnknownJson(LISTS_KEY) ?? []) as CampState['lists'],
+		assignments: (readUnknownJson(ASSIGN_KEY) ?? []) as CampState['assignments'],
 		version: 1
 	};
 	return { name, place, startDate, endDate, state };
@@ -119,7 +129,13 @@ export function restore(
 	}
 
 	writeJson(CONTEXT_KEY, session.context);
-	writeJson(CHECKED_KEY, Array.isArray(source.checked) ? source.checked : []);
+	// Everything the shopping page keeps outside the session store. A camp
+	// saved before these existed simply arrives with them empty.
+	const shopping = sanitizeCampState(source);
+	writeJson(CHECKED_KEY, shopping.checked);
+	writeJson(SOURCE_KEY, shopping.sources);
+	writeJson(LISTS_KEY, shopping.lists);
+	writeJson(ASSIGN_KEY, shopping.assignments);
 	saveCampIdentity(session.campId, session.campName, session.campPlace);
 }
 

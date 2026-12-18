@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { buildShoppingList, type ShoppingContext } from './aggregate';
-import { allItems, byStoreCategory, byUsageDay, itemCount, itemKey } from './views';
-import { STORE_ORDER } from './types';
+import {
+	allItems,
+	byStoreCategory,
+	byUsageDay,
+	itemCount,
+	itemKey,
+	mergeAcrossRuns,
+	type PlacedItem
+} from './views';
+import { STORE_ORDER, type ItemUsage } from './types';
 import type { MenuPlan } from '../menu/plan';
 import type { DietComposition, PersonGroup } from '../quantities/types';
 
@@ -132,5 +140,44 @@ describe('shopping list views', () => {
 				for (const need of day.needs) expect(need.runLabel.length).toBeGreaterThan(0);
 			}
 		});
+	});
+});
+
+describe('mergeAcrossRuns', () => {
+	const item = (name: string, runLabel: string, packs: number) =>
+		({
+			name,
+			unit: 'g' as const,
+			category: 'trocken' as const,
+			needed: 100,
+			packs,
+			packLabel: '1 kg',
+			purchased: 1000,
+			overage: 0,
+			usages: [] as ItemUsage[],
+			runId: runLabel,
+			runLabel,
+			key: `${runLabel}|${name}|g`
+		}) satisfies PlacedItem;
+
+	it('puts one ingredient on one line and adds up the packs', () => {
+		const merged = mergeAcrossRuns([
+			item('Kartoffeln', 'Grosseinkauf', 7),
+			item('Reis', 'Grosseinkauf', 2),
+			item('Kartoffeln', 'Frischeinkauf 1', 7)
+		]);
+		expect(merged.map((m) => m.name)).toEqual(['Kartoffeln', 'Reis']);
+		expect(merged[0].packs).toBe(14);
+		expect(merged[0].runs).toEqual(['Grosseinkauf', 'Frischeinkauf 1']);
+		expect(merged[1].runs).toEqual(['Grosseinkauf']);
+	});
+
+	it('keeps the order the items came in', () => {
+		const merged = mergeAcrossRuns([item('B', 'r1', 1), item('A', 'r1', 1)]);
+		expect(merged.map((m) => m.name)).toEqual(['B', 'A']);
+	});
+
+	it('has nothing to merge in an empty list', () => {
+		expect(mergeAcrossRuns([])).toEqual([]);
 	});
 });

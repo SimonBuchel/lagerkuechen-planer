@@ -282,3 +282,33 @@ test('Ein Menü lässt sich im Kalender auf eine freie Zeit ziehen', async ({ pa
 	await expect(blocksIn(0)).toHaveCount(before.first - 1);
 	await expect(blocksIn(1)).toHaveCount(before.second + 1);
 });
+
+test('Der Einkauf lässt sich auf eigene Listen verteilen', async ({ page }) => {
+	await seedCamp(page);
+	await page.goto('/einkauf');
+	await page.getByRole('button', { name: '👥 Nach Liste' }).click();
+
+	// Nothing is handed out yet, so there is exactly one heading: the plain
+	// shopping list, which is what a camp that never touches this still sees.
+	const headings = page.locator('section.ec-card h2');
+	await expect(headings).toHaveText(['🛒 Einkaufsliste']);
+
+	await page.locator('#neue-liste').fill('Getränke');
+	await page.getByRole('button', { name: 'Hinzufügen' }).click();
+
+	// Still one heading: a list nobody has put anything on gets none.
+	await expect(headings).toHaveText(['🛒 Einkaufsliste']);
+
+	const rows = page.locator('select[aria-label^="Liste für"]');
+	const before = await rows.count();
+	await rows.first().selectOption({ label: 'Getränke' });
+
+	await expect(headings).toHaveText(['📋 Getränke', '🛒 Einkaufsliste']);
+	await expect(rows).toHaveCount(before);
+
+	// And it survives a reload: who fetches what belongs to the camp, not to
+	// this visit to the page.
+	await page.reload();
+	await page.getByRole('button', { name: '👥 Nach Liste' }).click();
+	await expect(headings).toHaveText(['📋 Getränke', '🛒 Einkaufsliste']);
+});

@@ -125,3 +125,23 @@ describe('readCampMeta', () => {
 		expect(readCampMeta('Lager').ok).toBe(false);
 	});
 });
+
+describe('sanitizeCampState — the shopping page’s own state', () => {
+	it('keeps well-formed lists and assignments', () => {
+		const state = sanitizeCampState({
+			sources: ['bouillon', 'salz', 7],
+			lists: [{ id: 'l1', name: ' Getränke ' }, { id: '', name: 'ohne id' }, 'quatsch'],
+			assignments: [['äpfel', 'member:a1'], ['nur-eins'], ['leer', '  ']]
+		});
+		expect(state.sources).toEqual(['bouillon', 'salz']);
+		expect(state.lists).toEqual([{ id: 'l1', name: 'Getränke' }]);
+		expect(state.assignments).toEqual([['äpfel', 'member:a1']]);
+	});
+
+	it('gives a camp saved before they existed empty ones', () => {
+		const state = sanitizeCampState({ program: null });
+		expect(state.sources).toEqual([]);
+		expect(state.lists).toEqual([]);
+		expect(state.assignments).toEqual([]);
+	});
+});

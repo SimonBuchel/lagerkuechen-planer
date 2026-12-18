@@ -162,3 +162,48 @@ export function byUsageDay(
 			)
 		}));
 }
+
+/** One ingredient, totalled over every run that buys it. */
+export interface MergedItem {
+	name: string;
+	unit: ShoppingItem['unit'];
+	category: StoreCategory;
+	/** Packs to buy over the whole camp. */
+	packs: number;
+	packLabel: string;
+	/** The runs it appears on, in order, so one line can say «3 Einkäufe». */
+	runs: string[];
+}
+
+/**
+ * The same ingredient on one line, however many runs buy it.
+ *
+ * The run-by-run arrangement is right for shopping: you buy the potatoes on
+ * Tuesday and again on Friday. It is wrong for handing the shopping out —
+ * whoever fetches the potatoes fetches all of them, and three «Kartoffeln»
+ * lines are three chances to assign them to three different people.
+ */
+export function mergeAcrossRuns(items: readonly PlacedItem[]): MergedItem[] {
+	const merged: MergedItem[] = [];
+	const at = new Map<string, number>();
+	for (const item of items) {
+		const key = `${item.name}|${item.unit}`;
+		const index = at.get(key);
+		if (index === undefined) {
+			at.set(key, merged.length);
+			merged.push({
+				name: item.name,
+				unit: item.unit,
+				category: item.category,
+				packs: item.packs,
+				packLabel: item.packLabel,
+				runs: [item.runLabel]
+			});
+			continue;
+		}
+		const seen = merged[index];
+		seen.packs += item.packs;
+		if (!seen.runs.includes(item.runLabel)) seen.runs.push(item.runLabel);
+	}
+	return merged;
+}
