@@ -5,5 +5,13 @@
 			"path": "/api/cron/cleanup",
 			"schedule": "0 3 * * *"
 		}
+	],
+	"redirects": [
+		{
+			"source": "/:path*",
+			"has": [{ "type": "host", "value": "www.lagerkoch.ch" }],
+			"destination": "https://lagerkoch.ch/:path*",
+			"permanent": true
+		}
 	]
 }
