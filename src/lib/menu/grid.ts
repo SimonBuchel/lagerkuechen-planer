@@ -25,8 +25,14 @@ export const DEFAULT_TIMES: Record<MealSlot, { start: string; end: string }> = {
 	mitternachtssnack: { start: '23:30', end: '23:59' }
 };
 
-/** The shortest block that is still readable, in minutes. */
-const MIN_DURATION = 30;
+/**
+ * The shortest block that is still readable, in minutes.
+ *
+ * A quarter-hour dessert drawn to scale is a line, not a block. eCamp has the
+ * same floor for a short activity: the calendar is read for the shape of the
+ * day, and a shape needs something to be a shape of.
+ */
+const MIN_DURATION = 45;
 
 /** One meal, placed. */
 export interface PlacedMeal {

@@ -1,21 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ensurePlan, session } from '$lib/stores/session.svelte';
-	import {
-		autoAssign,
-		buildPlan,
-		recipeById,
-		recipesForSlot,
-		SLOT_LABELS,
-		type AutoAssignOptions
-	} from '$lib/menu/plan';
-	import { habitLabel } from '$lib/diet/habits';
+	import { recipeById, recipesForSlot, SLOT_LABELS } from '$lib/menu/plan';
 	import { totalHeadcount } from '$lib/quantities/scale';
-	import { planOptionsFor, ruleHitsFor } from '$lib/menu/autoplan';
+	import { ruleHitsFor } from '$lib/menu/autoplan';
 	import { varietyWarnings } from '$lib/rules/checks';
 	import { computeBudget } from '$lib/budget/budget';
-	import { CAMP_TYPE_LABELS, SEASON_LABELS, sortRecipesSmart, vegiShare } from '$lib/menu/diet';
-	import { buildRecipeCatalog, type AiAssignment, type AiPlanInput } from '$lib/menu/ai';
+	import { sortRecipesSmart, vegiShare } from '$lib/menu/diet';
 	import { page } from '$app/state';
 	import MealRow from './MealRow.svelte';
 	import { buildDayViews, mealOrdinal, visibleMeals, type DayView } from './days';
@@ -43,16 +34,8 @@
 
 	const heads = $derived(totalHeadcount(ctx.groups));
 	const vegi = $derived(vegiShare(ctx.diet.vegetarisch, ctx.diet.vegan, heads));
-	/** Portions that need a meat-free variant (vegetarians + vegans). */
-	const vegiCount = $derived(ctx.diet.vegetarisch + ctx.diet.vegan);
 
 	const ruleHits = $derived(program ? ruleHitsFor(program) : []);
-
-	/** The planning policy itself lives in `lib/menu/autoplan`, not in this view. */
-	function planOptions(): AutoAssignOptions {
-		if (!program) return {};
-		return planOptionsFor(program, ctx, ruleHits);
-	}
 
 	/**
 	 * Who is on the camp, if the layout has not already fetched them.
@@ -117,8 +100,6 @@
 	 */
 	let filter = $state<MenuFilter>({ ...EMPTY_FILTER });
 
-	let menuOpen = $state(false);
-
 	/**
 	 * The signed-in account, so "nur meine" needs no account picker.
 	 *
@@ -175,72 +156,6 @@
 	const equipIssues = $derived(
 		days.flatMap((d) => d.meals).filter((m) => m.equip && m.equip.length > 0).length
 	);
-
-	const aiConfigured = $derived(page.data.aiConfigured === true);
-	let aiLoading = $state(false);
-	let aiError = $state<string | null>(null);
-
-	// Optional smarter planner (Phase 6): ask Claude for an assignment, then let
-	// the deterministic autoAssign fill any slot the model left empty.
-	async function smartPlan() {
-		if (!program) return;
-		aiLoading = true;
-		aiError = null;
-		try {
-			const body: AiPlanInput = {
-				days: program.days.map((d, i) => ({
-					index: i,
-					date: d.date,
-					label: `Tag ${i + 1}`,
-					activities: (ruleHits[i] ?? []).map((h) => h.label)
-				})),
-				heads,
-				vegiPercent: Math.round(vegi * 100),
-				vegiPortions: vegiCount,
-				season: SEASON_LABELS[ctx.season],
-				campType: CAMP_TYPE_LABELS[ctx.campType],
-				dietSummary: `${ctx.diet.vegetarisch} vegetarisch, ${ctx.diet.vegan} vegan, ${ctx.diet.halal} halal, ${ctx.diet.koscher} koscher`,
-				allergies: ctx.allergies.map((a) => ({
-					pseudonym: a.pseudonym,
-					severity: a.severity,
-					allergens: a.allergens,
-					habits: (a.habits ?? []).map(habitLabel)
-				})),
-				budgetTarget: ctx.budgetPerPersonDay,
-				catalog: buildRecipeCatalog()
-			};
-			const res = await fetch('/api/ai-plan', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(body)
-			});
-			const data = await res.json();
-			if (!res.ok) {
-				aiError = data.error ?? 'KI-Planung fehlgeschlagen.';
-				return;
-			}
-			const assignment = data.assignment as AiAssignment;
-			const base = buildPlan(program);
-			assignment.days.forEach((slots, i) => {
-				if (!base.days[i]) return;
-				for (const [slot, id] of Object.entries(slots)) {
-					if (id) base.days[i].slots[slot as MealSlot] = id;
-				}
-			});
-			session.plan = autoAssign(base, planOptions());
-		} catch {
-			aiError = 'Netzwerkfehler – bitte erneut versuchen.';
-		} finally {
-			aiLoading = false;
-		}
-	}
-
-	function regenerate() {
-		if (program) session.plan = autoAssign(buildPlan(program), planOptions());
-	}
-	function clearAll() {
-		if (program) session.plan = buildPlan(program);
-	}
 </script>
 
 <svelte:head><title>Menüplan – Lagerküchen-Planer</title></svelte:head>
@@ -258,74 +173,18 @@
 			is, which camp, and a ⋮ for what acts on the whole plan. The row
 			of five buttons that used to sit here is in that menu now.
 		-->
-		<div class="ec-card ec-card--overflow relative flex items-center gap-3 px-4 py-2.5">
+		<!--
+			The plan's own title bar, as eCamp heads its programme. What acts on
+			the whole plan lives in the calendar's ⋮ -- one menu for the plan, not
+			two that have to be kept saying the same thing.
+		-->
+		<div class="ec-card flex items-center gap-3 px-4 py-2.5">
 			<h1 class="text-lg font-semibold text-gray-900">Menüplan</h1>
 			<span class="flex-1 truncate text-center text-sm text-gray-600">
 				{session.campName ?? 'Lager'}
 			</span>
-			<button
-				type="button"
-				class="rounded-full px-2 py-1 text-lg leading-none text-gray-500 hover:bg-gray-100"
-				aria-label="Menü"
-				aria-expanded={menuOpen}
-				onclick={() => (menuOpen = !menuOpen)}>⋮</button
-			>
-			{#if menuOpen}
-				<button
-					type="button"
-					class="fixed inset-0 z-10 cursor-default"
-					aria-label="Menü schliessen"
-					onclick={() => (menuOpen = false)}
-				></button>
-				<div
-					class="ec-card absolute top-full right-2 z-20 mt-1 w-64 overflow-hidden py-1 shadow-lg"
-					role="menu"
-				>
-					<a
-						href={resolve('/kalender')}
-						class="block px-4 py-2 text-sm hover:bg-gray-50"
-						role="menuitem">📅 Als Kalender zeigen</a
-					>
-					<button
-						type="button"
-						class="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
-						role="menuitem"
-						onclick={() => {
-							menuOpen = false;
-							regenerate();
-						}}>↻ Neu vorschlagen</button
-					>
-					{#if aiConfigured}
-						<button
-							type="button"
-							class="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50 disabled:opacity-50"
-							role="menuitem"
-							disabled={aiLoading}
-							onclick={() => {
-								menuOpen = false;
-								smartPlan();
-							}}>{aiLoading ? 'KI plant …' : '✨ Smart-Plan (KI)'}</button
-						>
-					{/if}
-					<a
-						href={resolve('/admin')}
-						class="block px-4 py-2 text-sm hover:bg-gray-50"
-						role="menuitem">⚙️ Admin</a
-					>
-					<div class="my-1 border-t border-gray-100"></div>
-					<button
-						type="button"
-						class="block w-full px-4 py-2 text-left text-sm text-ec-error hover:bg-gray-50"
-						role="menuitem"
-						onclick={() => {
-							menuOpen = false;
-							clearAll();
-						}}>Menüplan leeren</button
-					>
-				</div>
-			{/if}
+			<a href={resolve('/kalender')} class="ec-btn ec-btn--text text-sm">📅 Kalender</a>
 		</div>
-
 		<!--
 			The questions a leader asks of forty meals: what am I cooking,
 			what is still not bought, which of these are vegetarian.
@@ -378,10 +237,6 @@
 				</span>
 			{/if}
 		</div>
-
-		{#if aiError}
-			<div class="ec-card mt-3 px-4 py-2.5 text-sm text-ec-error" role="status">{aiError}</div>
-		{/if}
 
 		<p class="mt-3 text-xs text-white/55">
 			{ctx.campType === 'zelt' ? 'Zeltlager' : 'Hauslager'} ·

@@ -251,7 +251,7 @@
 										: ''} {over && over.dayIndex === day.index && over.slot === block.slot
 										? 'ec-block--over'
 										: ''}"
-									style="top: {y(block.offset)}px; height: {Math.max(y(block.duration) - 3, 24)}px"
+									style="top: {y(block.offset)}px; height: {Math.max(y(block.duration) - 2, 34)}px"
 								>
 									<span class="block truncate text-[12.5px] leading-snug font-medium">
 										<span class="tabular-nums opacity-55"

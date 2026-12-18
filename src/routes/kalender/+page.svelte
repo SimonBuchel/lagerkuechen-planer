@@ -17,6 +17,9 @@
 	import { ensurePlan, session } from '$lib/stores/session.svelte';
 	import { ruleHitsFor } from '$lib/menu/autoplan';
 	import { moveMeal } from '$lib/menu/plan';
+	import { aiPlanInput, applyAiAssignment, emptyPlan, proposePlan } from '$lib/menu/plan-actions';
+	import type { AiAssignment } from '$lib/menu/ai';
+	import { page } from '$app/state';
 	import {
 		MEAL_TAGS,
 		TAG_LABELS,
@@ -58,6 +61,34 @@
 	}
 
 	let menuOpen = $state(false);
+
+	const aiConfigured = $derived(page.data.aiConfigured === true);
+	let aiLoading = $state(false);
+	let aiError = $state<string | null>(null);
+
+	/** Ask the model for a plan; whatever it leaves empty the planner fills. */
+	async function smartPlan() {
+		if (!program) return;
+		aiLoading = true;
+		aiError = null;
+		try {
+			const res = await fetch('/api/ai-plan', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(aiPlanInput(program, ctx))
+			});
+			const data = await res.json();
+			if (!res.ok) {
+				aiError = data.error ?? 'KI-Planung fehlgeschlagen.';
+				return;
+			}
+			session.plan = applyAiAssignment(program, ctx, data.assignment as AiAssignment);
+		} catch {
+			aiError = 'Netzwerkfehler – bitte erneut versuchen.';
+		} finally {
+			aiLoading = false;
+		}
+	}
 
 	/**
 	 * A fixed layout, as eCamp can fix its programme.
@@ -181,9 +212,70 @@
 							>Über das Dossier, mit Rezepten und Mengen.</span
 						>
 					</a>
+
+					<div class="my-1 border-t border-gray-100"></div>
+
+					{#if aiConfigured}
+						<button
+							type="button"
+							class="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50 disabled:opacity-50"
+							role="menuitem"
+							disabled={aiLoading || !program}
+							onclick={() => {
+								menuOpen = false;
+								void smartPlan();
+							}}
+						>
+							{aiLoading ? '… plant' : '✨ Smart-Plan'}
+							<span class="block text-xs text-gray-400"
+								>Lässt die KI den ganzen Plan vorschlagen.</span
+							>
+						</button>
+					{/if}
+
+					<button
+						type="button"
+						class="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50 disabled:opacity-50"
+						role="menuitem"
+						disabled={!program}
+						onclick={() => {
+							menuOpen = false;
+							if (program) session.plan = proposePlan(program, ctx);
+						}}
+					>
+						🔄 Neu vorschlagen
+						<span class="block text-xs text-gray-400">Plant alle Tage neu, ohne KI.</span>
+					</button>
+
+					<a
+						href={resolve('/admin')}
+						class="block px-4 py-2 text-sm hover:bg-gray-50"
+						role="menuitem"
+					>
+						⚙️ Lager, Allergien, Team
+						<span class="block text-xs text-gray-400">Woraus der Plan gerechnet wird.</span>
+					</a>
+
+					<button
+						type="button"
+						class="block w-full px-4 py-2 text-left text-sm text-ec-error hover:bg-gray-50 disabled:opacity-50"
+						role="menuitem"
+						disabled={!program}
+						onclick={() => {
+							menuOpen = false;
+							if (program) session.plan = emptyPlan(program);
+						}}
+					>
+						🗑️ Menüplan leeren
+						<span class="block text-xs text-gray-400">Alle Tage bleiben, alle Menüs gehen.</span>
+					</button>
 				</div>
 			{/if}
 		</div>
+
+		{#if aiError}
+			<div class="ec-card mt-3 px-4 py-2.5 text-sm text-ec-error" role="status">{aiError}</div>
+		{/if}
 
 		<MenuGrid
 			days={days.map((day) => ({

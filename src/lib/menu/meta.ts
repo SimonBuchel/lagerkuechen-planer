@@ -93,22 +93,23 @@ export const TAG_STYLES: Record<
 		bar: 'bg-gray-300',
 		chip: 'bg-gray-100 text-gray-600',
 		swatch: 'bg-gray-300',
-		// Flat tonal fills, as eCamp draws a block: one calm colour, dark
-		// text on it, no outline. Light enough that a wall of them reads as
-		// a plan rather than as a warning.
-		block: 'bg-[#e2e5e9] text-[#2f3337] hover:bg-[#d5d9de]'
+		// Solid fills, as eCamp draws a Grobprogramm block: the colour carries
+		// the whole block edge to edge, with dark text on it. Pale tints read as
+		// a sketch; the point of the calendar is that the shape of the week is
+		// visible from across the room.
+		block: 'bg-[#c8cccf] text-[#24282b] hover:bg-[#b9bec2]'
 	},
 	vegi: {
 		bar: 'bg-yellow-400',
 		chip: 'bg-yellow-100 text-yellow-800',
 		swatch: 'bg-yellow-400',
-		block: 'bg-[#fde9a9] text-[#5a4708] hover:bg-[#fbdf8c]'
+		block: 'bg-[#f6cb52] text-[#4a3a05] hover:bg-[#f0c13a]'
 	},
 	vegan: {
 		bar: 'bg-green-500',
 		chip: 'bg-green-100 text-green-800',
 		swatch: 'bg-green-500',
-		block: 'bg-[#cbe8cf] text-[#1f4d28] hover:bg-[#b9e0bf]'
+		block: 'bg-[#8ccf98] text-[#153d1e] hover:bg-[#79c687]'
 	}
 };
 

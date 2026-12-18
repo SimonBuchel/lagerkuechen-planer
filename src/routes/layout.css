@@ -294,14 +294,23 @@ body {
  * grid is read as a shape, and rounded corners with a drop shadow turn a
  * fortnight of meals into a field of lozenges.
  */
+/**
+ * A meal in the calendar, drawn the way eCamp draws an activity: the fill
+ * reaches both edges of the day and the blocks sit flush against each other,
+ * parted only by a hairline of the page behind them. An inset block with a
+ * gutter around it looks like a sketch of a calendar; a full one looks like
+ * the day is accounted for.
+ */
 .ec-block {
 	position: absolute;
-	left: 2px;
-	right: 2px;
+	left: 0;
+	right: 0;
+	box-sizing: border-box;
 	overflow: hidden;
-	padding: 5px 9px;
+	padding: 4px 8px;
 	text-align: left;
-	border-radius: 6px;
+	border: 1px solid #fff;
+	border-radius: 3px;
 	transition:
 		background-color 0.12s ease,
 		box-shadow 0.12s ease;
