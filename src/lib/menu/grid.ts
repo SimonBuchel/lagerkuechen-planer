@@ -43,6 +43,10 @@ export interface PlacedMeal {
 	duration: number;
 	/** `"12:00 – 13:00"`, for the block's label. */
 	label: string;
+	/** Which of the side-by-side columns it sits in, 0-based. */
+	lane: number;
+	/** How many columns its cluster of overlapping meals needs. */
+	lanes: number;
 }
 
 /** The grid's vertical extent and its hour marks. */
@@ -63,18 +67,46 @@ export function formatMinute(minute: number): string {
 	return `${String(hour).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
 }
 
+/** A meal's own serving time, as the kitchen set it in the calendar. */
+export interface ServedTime {
+	from: string | null;
+	to: string | null;
+}
+
 /**
- * The times a meal is served: the programme's, falling back to the usual
- * ones for that slot.
+ * The times a meal is served.
+ *
+ * Three sources, most specific first: the time the kitchen dragged it to,
+ * then the programme's, then the usual time for that kind of meal. The
+ * first exists so the calendar can put a meal anywhere -- the slot still
+ * says what kind of meal it is, and the clock no longer has to agree with
+ * it.
  */
-export function resolveTime(slot: MealSlot, time: MealTime | null): { from: number; to: number } {
+export function resolveTime(
+	slot: MealSlot,
+	time: MealTime | null,
+	served: ServedTime | null = null
+): { from: number; to: number } {
 	const fallback = DEFAULT_TIMES[slot];
-	const from = minutesOfDay(time?.start ?? null) ?? minutesOfDay(fallback.start) ?? 0;
-	const rawTo = minutesOfDay(time?.end ?? null) ?? minutesOfDay(fallback.end) ?? from + 60;
+	const own = minutesOfDay(served?.from ?? null);
+	const from = own ?? minutesOfDay(time?.start ?? null) ?? minutesOfDay(fallback.start) ?? 0;
+	const rawTo =
+		(own === null ? null : minutesOfDay(served?.to ?? null)) ??
+		(own === null ? minutesOfDay(time?.end ?? null) : null) ??
+		(own === null ? minutesOfDay(fallback.end) : own + defaultLength(slot)) ??
+		from + 60;
 	// An end before the start means a meal running past midnight, or a bad
 	// programme. Either way it is drawn as a short block, not a negative one.
 	const to = rawTo > from ? rawTo : from + MIN_DURATION;
 	return { from, to: Math.max(to, from + MIN_DURATION) };
+}
+
+/** How long that kind of meal usually lasts, in minutes. */
+export function defaultLength(slot: MealSlot): number {
+	const band = DEFAULT_TIMES[slot];
+	const from = minutesOfDay(band.start) ?? 0;
+	const to = minutesOfDay(band.end) ?? from + MIN_DURATION;
+	return Math.max(MIN_DURATION, to - from);
 }
 
 /**
@@ -100,20 +132,62 @@ export function axisFor(times: { from: number; to: number }[]): GridAxis {
 
 /** Places one day's meals against the axis. */
 export function placeDay(
-	meals: { slot: MealSlot; time: MealTime | null }[],
+	meals: { slot: MealSlot; time: MealTime | null; served?: ServedTime | null }[],
 	axis: GridAxis
 ): PlacedMeal[] {
-	return meals
+	const placed = meals
 		.map((meal) => {
-			const { from, to } = resolveTime(meal.slot, meal.time);
+			const { from, to } = resolveTime(meal.slot, meal.time, meal.served ?? null);
 			return {
 				slot: meal.slot,
 				offset: from - axis.fromMinute,
 				duration: to - from,
-				label: `${formatMinute(from)} – ${formatMinute(to)}`
+				label: `${formatMinute(from)} – ${formatMinute(to)}`,
+				lane: 0,
+				lanes: 1
 			};
 		})
-		.sort((a, b) => a.offset - b.offset);
+		.sort((a, b) => a.offset - b.offset || a.duration - b.duration);
+	assignLanes(placed);
+	return placed;
+}
+
+/**
+ * Side by side, where two meals share an hour.
+ *
+ * Once a meal can be dragged to any time, two of them can overlap -- a late
+ * Zmittag running into a Zvieri. Drawing one on top of the other hides a
+ * meal, which on this page is the one thing that must not happen, so they
+ * share the width instead. eCamp splits an overlapping activity the same
+ * way.
+ *
+ * Meals are split per *cluster* of mutual overlap rather than per day, so
+ * one overlap at noon does not make every block of the day half as wide.
+ */
+function assignLanes(placed: PlacedMeal[]): void {
+	let cluster: PlacedMeal[] = [];
+	let clusterEnd = -Infinity;
+
+	const close = () => {
+		const lanes = cluster.reduce((max, m) => Math.max(max, m.lane + 1), 1);
+		for (const meal of cluster) meal.lanes = lanes;
+		cluster = [];
+		clusterEnd = -Infinity;
+	};
+
+	for (const meal of placed) {
+		if (meal.offset >= clusterEnd) close();
+		// The first lane this meal does not collide with in its cluster.
+		const taken = new Set(
+			cluster.filter((m) => m.offset + m.duration > meal.offset).map((m) => m.lane)
+		);
+		let lane = 0;
+		while (taken.has(lane)) lane += 1;
+		meal.lane = lane;
+		cluster.push(meal);
+		clusterEnd = Math.max(clusterEnd, meal.offset + meal.duration);
+	}
+	close();
 }
 
 /** Every slot the calendar can drop a meal into, earliest first. */

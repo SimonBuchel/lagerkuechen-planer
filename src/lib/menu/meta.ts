@@ -50,6 +50,18 @@ export interface MealMeta {
 	/** When the cooking starts, `HH:MM`, or `null` to go by the programme. */
 	startsAt: string | null;
 	/**
+	 * When the meal is served, `HH:MM`, or `null` to go by the programme.
+	 *
+	 * The slot says *which* meal it is -- Zmittag is Zmittag whether it is at
+	 * noon or at two. The clock says *when*, and a camp moves a meal for the
+	 * day it actually has: lunch at ten before a long hike, Znacht at nine
+	 * after one. Both are stored, because the kitchen needs the first and the
+	 * calendar needs the second.
+	 */
+	servedFrom: string | null;
+	/** When it is over, `HH:MM`. Ignored unless `servedFrom` is set. */
+	servedTo: string | null;
+	/**
 	 * This camp's own version of the recipe, or `null` to use the library's.
 	 *
 	 * A kitchen adjusts a recipe to its camp — more garlic, no nuts because
@@ -147,6 +159,8 @@ export function defaultMeta(): MealMeta {
 		notes: '',
 		persons: null,
 		startsAt: null,
+		servedFrom: null,
+		servedTo: null,
 		blocks: null,
 		recipe: null
 	};
@@ -178,6 +192,8 @@ export function metaIsEmpty(meta: MealMeta): boolean {
 		meta.notes.trim() === '' &&
 		meta.persons === null &&
 		meta.startsAt === null &&
+		meta.servedFrom === null &&
+		meta.servedTo === null &&
 		meta.blocks === null &&
 		meta.recipe === null
 	);
@@ -230,6 +246,8 @@ export function sanitizeMeta(raw: unknown, knownCooks: ReadonlySet<string>): Mea
 		notes: typeof raw.notes === 'string' ? raw.notes.slice(0, META_LIMITS.notes) : '',
 		persons: asPersons(raw.persons),
 		startsAt: asClock(raw.startsAt),
+		servedFrom: asClock(raw.servedFrom),
+		servedTo: asClock(raw.servedTo),
 		blocks: sanitizeBlocks(raw.blocks),
 		recipe: sanitizeMealRecipe(raw.recipe)
 	};

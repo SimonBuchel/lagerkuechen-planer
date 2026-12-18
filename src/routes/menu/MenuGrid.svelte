@@ -7,7 +7,9 @@
 	 * leader who knows eCamp should recognise this at a glance and not have to
 	 * learn a second calendar — so the geometry, the numbering (`1.2`), the
 	 * category marker and the avatars in the corner are all where eCamp puts
-	 * them.
+	 * them, and so is what one can *do*: drag a block to any day and any time,
+	 * pull its lower edge to change how long it takes, and click an empty hour
+	 * to put something there.
 	 *
 	 * What differs is the fill. eCamp colours by activity category; a kitchen
 	 * has only meals, so the colour carries the thing a cook scans for instead:
@@ -16,7 +18,7 @@
 	 * Geometry lives in lib/menu/grid.ts and is unit-tested; this file turns
 	 * minutes into pixels and nothing else.
 	 */
-	import { axisFor, placeDay, resolveTime, slotAtMinute } from '$lib/menu/grid';
+	import { axisFor, placeDay, resolveTime } from '$lib/menu/grid';
 	import { SLOT_LABELS } from '$lib/menu/plan';
 	import { TAG_STYLES, type MealMeta, type MealTag } from '$lib/menu/meta';
 	import { initialsOf, memberLabel } from '$lib/members';
@@ -38,6 +40,8 @@
 		cooksOf,
 		onpick,
 		onmove = undefined,
+		onresize = undefined,
+		oncreate = undefined,
 		currentSlot = null,
 		bare = false,
 		locked = false
@@ -47,11 +51,19 @@
 		currentSlot?: MealView['slot'] | null;
 		/** Drops the card frame and the column head, for the day sidebar. */
 		bare?: boolean;
-		/** Called when a block is dragged onto another one. Omit to forbid it. */
+		/**
+		 * Called when a block is dragged to a new day and time. The minute is
+		 * where the *top* of the block lands, so a meal keeps its length.
+		 * Omit to forbid dragging.
+		 */
 		onmove?: (
 			from: { dayIndex: number; slot: MealView['slot'] },
-			to: { dayIndex: number; slot: MealView['slot'] }
+			to: { dayIndex: number; minute: number }
 		) => void;
+		/** Called when a block's lower edge is pulled. Omit to forbid resizing. */
+		onresize?: (at: { dayIndex: number; slot: MealView['slot'] }, minutes: number) => void;
+		/** Called when an empty part of a day is clicked. Omit to forbid it. */
+		oncreate?: (at: { dayIndex: number; minute: number }) => void;
 		/** Fixes the layout: blocks still open, but no longer move. */
 		locked?: boolean;
 		metaOf: (dayIndex: number, slot: MealView['slot']) => MealMeta;
@@ -64,16 +76,38 @@
 	/** Pixels per hour, as in eCamp: tight enough to see a fortnight's rhythm. */
 	const HOUR_HEIGHT = 44;
 
+	/** Times snap to this, so a dragged meal lands on a round minute. */
+	const SNAP = 5;
+
+	/** The shortest a meal can be pulled, in minutes. */
+	const MIN_MINUTES = 15;
+
 	/** Only meals with a dish are drawn: an empty slot is not an event. */
 	const filled = $derived(days.map((day) => day.meals.filter((meal) => meal.recipe !== null)));
 
-	const axis = $derived(axisFor(filled.flat().map((meal) => resolveTime(meal.slot, meal.time))));
+	/** A meal's own serving time, if the kitchen dragged it somewhere. */
+	function servedOf(dayIndex: number, slot: MealView['slot']) {
+		const meta = metaOf(dayIndex, slot);
+		return { from: meta.servedFrom, to: meta.servedTo };
+	}
+
+	const axis = $derived(
+		axisFor(
+			days.flatMap((day, i) =>
+				filled[i].map((meal) => resolveTime(meal.slot, meal.time, servedOf(day.index, meal.slot)))
+			)
+		)
+	);
 
 	const columns = $derived(
 		days.map((day, i) => ({
 			...day,
 			placed: placeDay(
-				filled[i].map((meal) => ({ slot: meal.slot, time: meal.time })),
+				filled[i].map((meal) => ({
+					slot: meal.slot,
+					time: meal.time,
+					served: servedOf(day.index, meal.slot)
+				})),
 				axis
 			),
 			// Keyed by slot so a block can find its meal again without an index.
@@ -90,28 +124,48 @@
 		return (minutes / 60) * HOUR_HEIGHT;
 	}
 
+	function snap(minute: number): number {
+		return Math.round(minute / SNAP) * SNAP;
+	}
+
+	/** Keeps a time inside the day, and inside the drawn grid. */
+	function clampToAxis(minute: number, length: number): number {
+		return Math.max(axis.fromMinute, Math.min(minute, axis.toMinute - length));
+	}
+
 	/**
-	 * Whether a block has to shout.
+	 * Dragging a meal to wherever it actually happens.
 	 *
-	 * Kapitel 7.2: an anaphylaxis warning is not dismissable, and on a view
-	 * where the colour *is* the information, the warning has to beat the tag.
+	 * The whole block is the drag source — unlike the blocks on a meal's page,
+	 * a calendar block holds nothing you could want to select. What is carried
+	 * is the grab point inside the block, so a meal dropped two hours down
+	 * moves by two hours rather than snapping its top to the cursor.
 	 */
-	/**
-	 * Dragging a meal onto another, as eCamp drags an activity.
-	 *
-	 * The whole block is the drag source here — unlike the blocks on a meal's
-	 * page, a calendar block holds nothing you could want to select, and a
-	 * handle inside a 24-pixel block would be most of the block.
-	 */
-	let drag = $state<{ dayIndex: number; slot: MealView['slot'] } | null>(null);
-	/** Where the dragged meal would land: a day and the slot that time is. */
-	let over = $state<{ dayIndex: number; slot: MealView['slot'] } | null>(null);
+	let drag = $state<{
+		dayIndex: number;
+		slot: MealView['slot'];
+		/** Minutes between the top of the block and where it was grabbed. */
+		grab: number;
+		/** How long the dragged meal is, so the preview is its real size. */
+		length: number;
+	} | null>(null);
+
+	/** Where the dragged meal would land. */
+	let over = $state<{ dayIndex: number; minute: number } | null>(null);
 
 	const draggable = $derived(Boolean(onmove) && !locked);
+	const resizable = $derived(Boolean(onresize) && !locked);
+	const creatable = $derived(Boolean(oncreate) && !locked);
 
-	function dragStart(event: DragEvent, dayIndex: number, slot: MealView['slot']) {
+	function dragStart(event: DragEvent, dayIndex: number, slot: MealView['slot'], duration: number) {
 		if (!draggable) return;
-		drag = { dayIndex, slot };
+		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		drag = {
+			dayIndex,
+			slot,
+			grab: ((event.clientY - rect.top) / HOUR_HEIGHT) * 60,
+			length: duration
+		};
 		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
 		event.dataTransfer?.setData('text/plain', `${dayIndex}:${slot}`);
 	}
@@ -123,9 +177,15 @@
 	 * sit on top of the column, so an offsetY would be read from whichever
 	 * block happens to be under the cursor.
 	 */
-	function minuteFrom(event: DragEvent): number {
-		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		return axis.fromMinute + ((event.clientY - rect.top) / HOUR_HEIGHT) * 60;
+	function minuteAt(element: HTMLElement, clientY: number): number {
+		const rect = element.getBoundingClientRect();
+		return axis.fromMinute + ((clientY - rect.top) / HOUR_HEIGHT) * 60;
+	}
+
+	/** Where the top of the dragged block would land. */
+	function dropMinute(event: DragEvent): number {
+		const raw = minuteAt(event.currentTarget as HTMLElement, event.clientY) - (drag?.grab ?? 0);
+		return clampToAxis(snap(raw), drag?.length ?? 0);
 	}
 
 	function columnOver(event: DragEvent, dayIndex: number) {
@@ -133,7 +193,7 @@
 		// Without this the drop never happens: the default is "refuse".
 		event.preventDefault();
 		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-		over = { dayIndex, slot: slotAtMinute(minuteFrom(event)) };
+		over = { dayIndex, minute: dropMinute(event) };
 	}
 
 	function columnDrop(event: DragEvent, dayIndex: number) {
@@ -142,8 +202,7 @@
 			return;
 		}
 		event.preventDefault();
-		const slot = slotAtMinute(minuteFrom(event));
-		if (drag.dayIndex !== dayIndex || drag.slot !== slot) onmove(drag, { dayIndex, slot });
+		onmove({ dayIndex: drag.dayIndex, slot: drag.slot }, { dayIndex, minute: dropMinute(event) });
 		dragEnd();
 	}
 
@@ -152,9 +211,76 @@
 		over = null;
 	}
 
+	/**
+	 * Pulling a block's lower edge, as one does in any calendar.
+	 *
+	 * Pointer events rather than a second HTML drag: a drag would fight the
+	 * block's own, and the pointer capture keeps the resize alive when the
+	 * cursor leaves the narrow handle, which it does immediately.
+	 */
+	let sizing = $state<{
+		dayIndex: number;
+		slot: MealView['slot'];
+		top: number;
+		minutes: number;
+	} | null>(null);
+
+	function sizeStart(
+		event: PointerEvent,
+		dayIndex: number,
+		slot: MealView['slot'],
+		block: {
+			offset: number;
+			duration: number;
+		}
+	) {
+		if (!resizable) return;
+		event.preventDefault();
+		event.stopPropagation();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		sizing = {
+			dayIndex,
+			slot,
+			top: axis.fromMinute + block.offset,
+			minutes: block.duration
+		};
+	}
+
+	function sizeMove(event: PointerEvent) {
+		if (!sizing) return;
+		const column = (event.currentTarget as HTMLElement).closest('[data-column]');
+		if (!(column instanceof HTMLElement)) return;
+		const end = snap(minuteAt(column, event.clientY));
+		sizing = { ...sizing, minutes: Math.max(MIN_MINUTES, end - sizing.top) };
+	}
+
+	function sizeEnd(event: PointerEvent) {
+		if (!sizing) return;
+		const done = sizing;
+		sizing = null;
+		(event.currentTarget as HTMLElement).releasePointerCapture?.(event.pointerId);
+		onresize?.({ dayIndex: done.dayIndex, slot: done.slot }, done.minutes);
+	}
+
+	/** Clicking an hour with nothing in it, the way eCamp opens a new activity. */
+	function columnClick(event: MouseEvent, dayIndex: number) {
+		if (!creatable || !oncreate) return;
+		// Only the empty grid itself: a click that came from a block is the
+		// block's own, and bubbles through here.
+		if (event.target !== event.currentTarget) return;
+		const minute = snap(minuteAt(event.currentTarget as HTMLElement, event.clientY));
+		oncreate({ dayIndex, minute: clampToAxis(minute, 0) });
+	}
+
 	function alarming(meal: MealView): boolean {
 		const a = meal.allergens;
 		return Boolean(a && (a.anaphylaxisWarnings.length > 0 || a.affected.length > 0));
+	}
+
+	/** `"12:00"` for 720, for the label a drag shows while it is in flight. */
+	function clock(minute: number): string {
+		const m = Math.max(0, Math.round(minute));
+		return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 	}
 </script>
 
@@ -194,38 +320,38 @@
 
 					<!--
 						The whole column takes the drop, not just the blocks in it: a
-						meal can be dragged to any day and any time, including one with
-						nothing there yet. The time it lands on decides which meal of
-						the day it becomes.
+						meal can be dragged to any day and any minute, including an
+						hour with nothing in it. Where it lands is where it is served.
 					-->
 					<div
-						class="relative"
+						class="relative {creatable ? 'cursor-copy' : ''}"
 						style="height: {gridHeight + 12}px"
+						data-column={day.index}
 						role="presentation"
 						ondragover={(e) => columnOver(e, day.index)}
 						ondragleave={() => (over?.dayIndex === day.index ? (over = null) : null)}
 						ondrop={(e) => columnDrop(e, day.index)}
+						onclick={(e) => columnClick(e, day.index)}
 					>
 						<!-- Hour lines, so a block's time can be read off the grid. -->
 						{#each axis.hours as hour (hour)}
 							<div
-								class="absolute inset-x-0 border-t border-black/[0.06]"
+								class="pointer-events-none absolute inset-x-0 border-t border-black/[0.06]"
 								style="top: {y(hour * 60 - axis.fromMinute)}px"
 							></div>
 						{/each}
 
 						<!-- Where it would land, drawn before the blocks so it sits under them. -->
-						{#if over && over.dayIndex === day.index && !day.bySlot.has(over.slot)}
-							{@const band = resolveTime(over.slot, null)}
+						{#if over && drag && over.dayIndex === day.index}
 							<div
 								class="ec-block ec-block--ghost"
-								style="top: {y(band.from - axis.fromMinute)}px; height: {Math.max(
-									y(band.to - band.from) - 3,
+								style="top: {y(over.minute - axis.fromMinute)}px; height: {Math.max(
+									y(drag.length) - 2,
 									24
 								)}px"
 							>
-								<span class="block truncate text-[12.5px] leading-snug font-medium">
-									{SLOT_LABELS[over.slot]}
+								<span class="block truncate text-[12.5px] leading-snug font-medium tabular-nums">
+									{clock(over.minute)} – {clock(over.minute + drag.length)}
 								</span>
 							</div>
 						{/if}
@@ -235,40 +361,69 @@
 							{#if meal}
 								{@const meta = metaOf(day.index, block.slot)}
 								{@const cooks = cooksOf(meta)}
-								<button
-									type="button"
-									{draggable}
-									ondragstart={(e) => dragStart(e, day.index, block.slot)}
-									ondragend={dragEnd}
-									onclick={() => onpick(day.index, block.slot)}
-									title="{SLOT_LABELS[block.slot]} · {block.label}"
-									class="ec-block {TAG_STYLES[tagOf(day.index, meal)].block} {alarming(meal)
-										? 'ec-block--alarm'
-										: ''} {block.slot === currentSlot ? 'ec-block--current' : ''} {drag &&
-									drag.dayIndex === day.index &&
-									drag.slot === block.slot
-										? 'opacity-40'
-										: ''} {over && over.dayIndex === day.index && over.slot === block.slot
-										? 'ec-block--over'
-										: ''}"
-									style="top: {y(block.offset)}px; height: {Math.max(y(block.duration) - 2, 34)}px"
+								{@const live =
+									sizing && sizing.dayIndex === day.index && sizing.slot === block.slot
+										? sizing.minutes
+										: block.duration}
+								<div
+									class="absolute"
+									style="top: {y(block.offset)}px; height: {Math.max(
+										y(live) - 2,
+										34
+									)}px; left: {(block.lane / block.lanes) * 100}%; width: {100 / block.lanes}%"
 								>
-									<span class="block truncate text-[12.5px] leading-snug font-medium">
-										<span class="tabular-nums opacity-55"
-											>{day.index + 1}.{day.ordinalOf.get(block.slot)}</span
-										>
-										{meal.recipe?.name}
-									</span>
-									{#if cooks.length}
-										<span class="absolute right-1.5 bottom-1.5 flex gap-0.5">
-											{#each cooks as cook (cook.accountId)}
-												<span class="ec-avatar ec-avatar--xs" title={memberLabel(cook)}
-													>{initialsOf(memberLabel(cook))}</span
-												>
-											{/each}
+									<button
+										type="button"
+										{draggable}
+										ondragstart={(e) => dragStart(e, day.index, block.slot, block.duration)}
+										ondragend={dragEnd}
+										onclick={() => onpick(day.index, block.slot)}
+										title="{SLOT_LABELS[block.slot]} · {block.label}"
+										class="ec-block ec-block--fill {TAG_STYLES[tagOf(day.index, meal)]
+											.block} {alarming(meal) ? 'ec-block--alarm' : ''} {block.slot === currentSlot
+											? 'ec-block--current'
+											: ''} {drag && drag.dayIndex === day.index && drag.slot === block.slot
+											? 'opacity-40'
+											: ''}"
+									>
+										<span class="block truncate text-[12.5px] leading-snug font-medium">
+											<span class="tabular-nums opacity-55"
+												>{day.index + 1}.{day.ordinalOf.get(block.slot)}</span
+											>
+											{meal.recipe?.name}
 										</span>
+										{#if cooks.length}
+											<span class="absolute right-1.5 bottom-1.5 flex gap-0.5">
+												{#each cooks as cook (cook.accountId)}
+													<span class="ec-avatar ec-avatar--xs" title={memberLabel(cook)}
+														>{initialsOf(memberLabel(cook))}</span
+													>
+												{/each}
+											</span>
+										{/if}
+									</button>
+
+									{#if resizable}
+										<!--
+											The lower edge, to pull the meal longer or shorter. Two
+											pixels of it stick out below the block so it can be
+											caught on a block that is already at its minimum.
+										-->
+										<span
+											class="absolute inset-x-0 -bottom-0.5 h-2 cursor-ns-resize"
+											role="slider"
+											tabindex="-1"
+											aria-label="Dauer von {SLOT_LABELS[block.slot]} ändern"
+											aria-valuenow={live}
+											aria-valuemin={MIN_MINUTES}
+											aria-valuemax={24 * 60}
+											onpointerdown={(e) => sizeStart(e, day.index, block.slot, block)}
+											onpointermove={sizeMove}
+											onpointerup={sizeEnd}
+											onpointercancel={sizeEnd}
+										></span>
 									{/if}
-								</button>
+								</div>
 							{/if}
 						{/each}
 					</div>

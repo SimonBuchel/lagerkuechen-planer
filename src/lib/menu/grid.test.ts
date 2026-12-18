@@ -149,3 +149,86 @@ describe('slotAtMinute', () => {
 		expect(at('23:50')).toBe('mitternachtssnack');
 	});
 });
+
+describe('resolveTime with a time the kitchen set', () => {
+	it('puts the meal where it was dragged, whatever the slot usually means', () => {
+		const t = resolveTime('zmittag', null, { from: '09:15', to: '10:00' });
+		expect(t.from).toBe(9 * 60 + 15);
+		expect(t.to).toBe(10 * 60);
+	});
+
+	it('keeps the usual length when only a start was set', () => {
+		const t = resolveTime('zmittag', null, { from: '09:15', to: null });
+		expect(t.to - t.from).toBe(60);
+	});
+
+	it('wins over the time the programme gave', () => {
+		const t = resolveTime('zmittag', { start: '12:00', end: '13:00' }, { from: '14:00', to: null });
+		expect(t.from).toBe(14 * 60);
+	});
+
+	it('falls back to the programme when nothing was set', () => {
+		const t = resolveTime('zmittag', { start: '11:00', end: '11:45' }, { from: null, to: null });
+		expect(t.from).toBe(11 * 60);
+		expect(t.to).toBe(11 * 60 + 45);
+	});
+});
+
+describe('placeDay — overlapping meals', () => {
+	const axis = axisFor([]);
+
+	it('gives a day without overlaps one full-width lane each', () => {
+		const placed = placeDay(
+			[
+				{ slot: 'zmorge', time: null },
+				{ slot: 'znacht', time: null }
+			],
+			axis
+		);
+		expect(placed.map((p) => [p.lane, p.lanes])).toEqual([
+			[0, 1],
+			[0, 1]
+		]);
+	});
+
+	it('splits two meals that share an hour', () => {
+		const placed = placeDay(
+			[
+				{ slot: 'zmittag', time: null, served: { from: '12:00', to: '13:30' } },
+				{ slot: 'zvieri', time: null, served: { from: '13:00', to: '14:00' } }
+			],
+			axis
+		);
+		expect(placed.map((p) => [p.lane, p.lanes])).toEqual([
+			[0, 2],
+			[1, 2]
+		]);
+	});
+
+	it('keeps one overlap from narrowing the rest of the day', () => {
+		const placed = placeDay(
+			[
+				{ slot: 'zmorge', time: null, served: { from: '07:00', to: '08:00' } },
+				{ slot: 'zmittag', time: null, served: { from: '12:00', to: '13:00' } },
+				{ slot: 'zvieri', time: null, served: { from: '12:30', to: '13:30' } }
+			],
+			axis
+		);
+		expect(placed[0].lanes).toBe(1);
+		expect(placed[1].lanes).toBe(2);
+		expect(placed[2].lanes).toBe(2);
+	});
+
+	it('reuses a lane once the meal holding it has ended', () => {
+		const placed = placeDay(
+			[
+				{ slot: 'zmorge', time: null, served: { from: '08:00', to: '11:00' } },
+				{ slot: 'zmittag', time: null, served: { from: '08:30', to: '09:30' } },
+				{ slot: 'zvieri', time: null, served: { from: '09:45', to: '10:45' } }
+			],
+			axis
+		);
+		expect(placed.map((p) => p.lane)).toEqual([0, 1, 1]);
+		expect(placed.every((p) => p.lanes === 2)).toBe(true);
+	});
+});

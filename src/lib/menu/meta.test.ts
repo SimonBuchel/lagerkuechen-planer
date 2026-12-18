@@ -157,3 +157,13 @@ describe('effectiveTag', () => {
 		expect(effectiveTag(defaultMeta(), 'omnivore')).toBe('normal');
 	});
 });
+
+describe('metaIsEmpty — a meal that only has a time', () => {
+	it('is not empty, so a dragged meal keeps where it was dropped', () => {
+		expect(metaIsEmpty({ ...defaultMeta(), servedFrom: '10:25', servedTo: '11:10' })).toBe(false);
+	});
+
+	it('is still empty when nothing at all was set', () => {
+		expect(metaIsEmpty(defaultMeta())).toBe(true);
+	});
+});

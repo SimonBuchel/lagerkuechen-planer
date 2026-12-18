@@ -316,6 +316,18 @@ body {
 		box-shadow 0.12s ease;
 }
 
+/**
+ * A block that fills the cell the layout gave it.
+ *
+ * Once two meals can share an hour, the position is the cell's job (which
+ * of the side-by-side columns, how tall) and the block only has to fill it.
+ */
+.ec-block--fill {
+	top: 0;
+	bottom: 0;
+	height: 100%;
+}
+
 /** The outline of the meal a drop would create, on an hour with nothing in it. */
 .ec-block--ghost {
 	border: 1px dashed var(--color-ec-primary);

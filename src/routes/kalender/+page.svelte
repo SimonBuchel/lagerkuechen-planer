@@ -17,6 +17,8 @@
 	import { ensurePlan, session } from '$lib/stores/session.svelte';
 	import { ruleHitsFor } from '$lib/menu/autoplan';
 	import { moveMeal } from '$lib/menu/plan';
+	import { defaultLength, resolveTime } from '$lib/menu/grid';
+	import { clockOf, slotForDrop, SLOTS_IN_ORDER } from '$lib/menu/calendar';
 	import { aiPlanInput, applyAiAssignment, emptyPlan, proposePlan } from '$lib/menu/plan-actions';
 	import type { AiAssignment } from '$lib/menu/ai';
 	import { page } from '$app/state';
@@ -26,6 +28,7 @@
 		TAG_STYLES,
 		effectiveTag,
 		readMeta,
+		writeMeta,
 		type MealMeta
 	} from '$lib/menu/meta';
 	import { readJson, writeJson } from '$lib/storage/local';
@@ -116,16 +119,82 @@
 		return session.members.filter((m) => meta.cooks.includes(m.accountId));
 	}
 
+	/** The meals a day already has a dish for. */
+	function takenOn(dayIndex: number): Set<MealSlot> {
+		const day = days[dayIndex];
+		return new Set((day?.meals ?? []).filter((m) => m.recipe !== null).map((m) => m.slot));
+	}
+
+	/** How long a meal currently lasts, in minutes. */
+	function lengthOf(dayIndex: number, slot: MealSlot): number {
+		const meal = days[dayIndex]?.meals.find((m) => m.slot === slot) ?? null;
+		const meta = metaOf(dayIndex, slot);
+		const t = resolveTime(slot, meal?.time ?? null, {
+			from: meta.servedFrom,
+			to: meta.servedTo
+		});
+		return t.to - t.from;
+	}
+
 	/**
-	 * Dropping a meal onto another swaps the two — see `moveMeal`. The whole
-	 * plan reacts: amounts, shopping list and dossier all read the same
-	 * days, so moving a block here is moving the meal everywhere.
+	 * A meal dragged to a day and a time.
+	 *
+	 * Two things happen, and they are separate on purpose: the dish moves to
+	 * a slot on the target day — which is what the rest of the app reads, so
+	 * amounts, shopping and dossier follow — and the meal is given the time
+	 * it was actually dropped at. The slot keeps the meal's kind where it
+	 * can; see `slotForDrop`.
 	 */
 	function moveTo(
 		from: { dayIndex: number; slot: MealSlot },
-		to: { dayIndex: number; slot: MealSlot }
+		to: { dayIndex: number; minute: number }
 	) {
-		if (session.plan) moveMeal(session.plan, from, to);
+		if (!session.plan || !session.plan.days[to.dayIndex]) return;
+		const length = lengthOf(from.dayIndex, from.slot);
+		const taken = takenOn(to.dayIndex);
+		// Its own slot is not «taken» by itself when it stays on the same day.
+		if (from.dayIndex === to.dayIndex) taken.delete(from.slot);
+		const slot = slotForDrop(taken, to.minute, from.slot);
+
+		moveMeal(session.plan, from, { dayIndex: to.dayIndex, slot });
+		writeMeta(session.plan, to.dayIndex, slot, {
+			servedFrom: clockOf(to.minute),
+			servedTo: clockOf(to.minute + length)
+		});
+	}
+
+	/** The lower edge pulled: same start, new end. */
+	function resizeTo(at: { dayIndex: number; slot: MealSlot }, minutes: number) {
+		if (!session.plan) return;
+		const meal = days[at.dayIndex]?.meals.find((m) => m.slot === at.slot) ?? null;
+		const meta = metaOf(at.dayIndex, at.slot);
+		const start = resolveTime(at.slot, meal?.time ?? null, {
+			from: meta.servedFrom,
+			to: meta.servedTo
+		}).from;
+		writeMeta(session.plan, at.dayIndex, at.slot, {
+			servedFrom: clockOf(start),
+			servedTo: clockOf(start + minutes)
+		});
+	}
+
+	/**
+	 * An empty hour clicked, as eCamp opens a new activity there.
+	 *
+	 * The meal is given the time first, then its page opens so a dish can be
+	 * picked — an empty slot is not drawn, so without the second half the
+	 * click would look like nothing happened.
+	 */
+	function createAt(at: { dayIndex: number; minute: number }) {
+		if (!session.plan || !session.plan.days[at.dayIndex]) return;
+		const taken = takenOn(at.dayIndex);
+		if (taken.size >= SLOTS_IN_ORDER.length) return;
+		const slot = slotForDrop(taken, at.minute, null);
+		writeMeta(session.plan, at.dayIndex, slot, {
+			servedFrom: clockOf(at.minute),
+			servedTo: clockOf(at.minute + defaultLength(slot))
+		});
+		openMeal(at.dayIndex, slot);
 	}
 
 	function openMeal(day: number, slot: MealSlot) {
@@ -289,6 +358,8 @@
 			{locked}
 			onpick={openMeal}
 			onmove={moveTo}
+			onresize={resizeTo}
+			oncreate={createAt}
 		/>
 
 		<!-- A legend reads as a legend: the marks themselves, not a sentence

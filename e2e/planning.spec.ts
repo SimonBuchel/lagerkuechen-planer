@@ -249,13 +249,13 @@ test('a recipe can be adjusted for this meal without touching the library', asyn
 	await expect(page.getByRole('row').nth(1).locator('td').first()).toHaveText(amountBefore);
 });
 
-test('Ein Menü lässt sich im Kalender auf eine freie Zeit ziehen', async ({ page }) => {
+test('Ein Menü lässt sich im Kalender überall hinziehen', async ({ page }) => {
 	await seedCamp(page);
 	await page.goto('/kalender');
 
 	// One drop target per day, and one button per meal that has a dish — so
 	// counting buttons per column says whether a meal arrived or left.
-	const columns = page.locator('[role="presentation"]');
+	const columns = page.locator('[data-column]');
 	const blocksIn = (day: number) => columns.nth(day).locator('button.ec-block');
 	expect(await columns.count()).toBeGreaterThan(1);
 
@@ -267,13 +267,19 @@ test('Ein Menü lässt sich im Kalender auf eine freie Zeit ziehen', async ({ pa
 	const target = columns.nth(1);
 	const box = await target.boundingBox();
 	if (!box) throw new Error('Die zweite Tagesspalte ist nicht sichtbar.');
-	const HOUR = 44;
-	const at = { clientX: box.x + box.width / 2, clientY: box.y + (15.75 - 6) * HOUR };
 
-	// Dispatched rather than mouse-driven, for the reason given above: a held
-	// mouse button in Chromium is not HTML's drag protocol.
+	// Dispatched rather than mouse-driven: a held mouse button in Chromium is
+	// not HTML's drag protocol, so Playwright's mouse cannot start a drag.
+	const moved = blocksIn(0).first();
+	const grabbed = await moved.boundingBox();
+	if (!grabbed) throw new Error('Der erste Block ist nicht sichtbar.');
 	const transfer = await page.evaluateHandle(() => new DataTransfer());
-	await blocksIn(0).first().dispatchEvent('dragstart', { dataTransfer: transfer });
+	const at = { clientX: box.x + box.width / 2, clientY: box.y + (15.75 - 6) * 44 };
+	await moved.dispatchEvent('dragstart', {
+		dataTransfer: transfer,
+		clientX: grabbed.x + 4,
+		clientY: grabbed.y + 2
+	});
 	await target.dispatchEvent('dragover', { dataTransfer: transfer, ...at });
 	await target.dispatchEvent('drop', { dataTransfer: transfer, ...at });
 
@@ -281,6 +287,37 @@ test('Ein Menü lässt sich im Kalender auf eine freie Zeit ziehen', async ({ pa
 	// with whatever block happened to be under the cursor.
 	await expect(blocksIn(0)).toHaveCount(before.first - 1);
 	await expect(blocksIn(1)).toHaveCount(before.second + 1);
+
+	// And it is at the time it was dropped at, not in the slot's usual band:
+	// that is the whole point of dragging it there.
+	await expect(columns.nth(1).locator('button.ec-block[title*="15:4"]')).toHaveCount(1);
+});
+
+test('Ein Menü lässt sich am selben Tag auf eine andere Zeit schieben', async ({ page }) => {
+	await seedCamp(page);
+	await page.goto('/kalender');
+
+	const column = page.locator('[data-column]').first();
+	const box = await column.boundingBox();
+	if (!box) throw new Error('Die erste Tagesspalte ist nicht sichtbar.');
+	const before = await column.locator('button.ec-block').count();
+
+	const moved = column.locator('button.ec-block').first();
+	const grabbed = await moved.boundingBox();
+	if (!grabbed) throw new Error('Der erste Block ist nicht sichtbar.');
+	const transfer = await page.evaluateHandle(() => new DataTransfer());
+	const at = { clientX: box.x + box.width / 2, clientY: box.y + (10.5 - 6) * 44 };
+	await moved.dispatchEvent('dragstart', {
+		dataTransfer: transfer,
+		clientX: grabbed.x + 4,
+		clientY: grabbed.y + 2
+	});
+	await column.dispatchEvent('dragover', { dataTransfer: transfer, ...at });
+	await column.dispatchEvent('drop', { dataTransfer: transfer, ...at });
+
+	// Nothing came or went: the same meal simply happens at another hour.
+	await expect(column.locator('button.ec-block')).toHaveCount(before);
+	await expect(column.locator('button.ec-block[title*="10:2"]')).toHaveCount(1);
 });
 
 test('Der Einkauf lässt sich auf eigene Listen verteilen', async ({ page }) => {
@@ -311,4 +348,44 @@ test('Der Einkauf lässt sich auf eigene Listen verteilen', async ({ page }) => 
 	await page.reload();
 	await page.getByRole('button', { name: '👥 Nach Liste' }).click();
 	await expect(headings).toHaveText(['📋 Getränke', '🛒 Einkaufsliste']);
+});
+
+test('Die Dauer eines Menüs lässt sich an der Unterkante ziehen', async ({ page }) => {
+	await seedCamp(page);
+	await page.goto('/kalender');
+
+	const column = page.locator('[data-column]').first();
+	const block = column.locator('button.ec-block').first();
+	const before = await block.boundingBox();
+	if (!before) throw new Error('Der erste Block ist nicht sichtbar.');
+
+	// The handle sits on the block's lower edge, two pixels proud of it.
+	const handle = column.locator('[role="slider"]').first();
+	await handle.hover();
+	await page.mouse.down();
+	await page.mouse.move(before.x + before.width / 2, before.y + before.height + 88, { steps: 6 });
+	await page.mouse.up();
+
+	const after = await block.boundingBox();
+	if (!after) throw new Error('Der Block ist nach dem Ziehen verschwunden.');
+	expect(after.height).toBeGreaterThan(before.height + 40);
+
+	// Two hours longer means two hours later, and the label says so.
+	await expect(block).toHaveAttribute('title', /· 07:30 – 10:\d\d/);
+});
+
+test('Ein Klick auf eine leere Stunde legt dort ein Menü an', async ({ page }) => {
+	await seedCamp(page);
+	await page.goto('/kalender');
+
+	const column = page.locator('[data-column]').first();
+	const box = await column.boundingBox();
+	if (!box) throw new Error('Die erste Tagesspalte ist nicht sichtbar.');
+
+	// 15:30 — the template plans no Zvieri, so the grid is empty there.
+	await page.mouse.click(box.x + box.width / 2, box.y + (15.5 - 6) * 44);
+
+	// The meal's own page opens, so a dish can be picked: an empty slot is
+	// not drawn, and a click that showed nothing would look broken.
+	await expect(page).toHaveURL(/\/menu\/0\/zvieri$/);
 });
