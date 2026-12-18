@@ -21,11 +21,13 @@
 	import { buildDayViews, mealOrdinal, visibleMeals, type DayView } from './days';
 	import { EMPTY_FILTER, filterIsEmpty, matchesFilter, type MenuFilter } from './filter';
 	import { memberLabel } from '$lib/members';
+	import { refreshMembers } from '$lib/client/camp-sync';
 	import {
 		MEAL_STATUSES,
 		MEAL_TAGS,
 		STATUS_LABELS,
 		TAG_LABELS,
+		TAG_STYLES,
 		effectiveTag,
 		readMeta,
 		type MealMeta,
@@ -51,6 +53,22 @@
 		if (!program) return {};
 		return planOptionsFor(program, ctx, ruleHits);
 	}
+
+	/**
+	 * Who is on the camp, if the layout has not already fetched them.
+	 *
+	 * The filter cannot offer a person it has never heard of, and an empty
+	 * list here means a list with nobody in it -- not even the owner, who is
+	 * always a member. Asked once: a failed fetch leaves the list empty, and
+	 * retrying on that emptiness would spin.
+	 */
+	let membersAsked = $state(false);
+	$effect(() => {
+		const id = session.campId;
+		if (!id || membersAsked || session.members.length > 0) return;
+		membersAsked = true;
+		void refreshMembers(id);
+	});
 
 	// A plan is created with the import; this only repairs a missing or stale one.
 	$effect(() => {
@@ -101,8 +119,20 @@
 
 	let menuOpen = $state(false);
 
-	/** The signed-in account, so "nur meine" needs no account picker. */
-	const me = $derived(session.members.find((m) => m.email === page.data.email)?.accountId ?? null);
+	/**
+	 * The signed-in account, so "nur meine" needs no account picker.
+	 *
+	 * Compared case-insensitively: the cookie carries the address the way it
+	 * was typed at sign-in, the row carries the way it was typed at sign-up,
+	 * and one capital letter between them used to hide the button entirely.
+	 */
+	const me = $derived.by(() => {
+		const mine = String(page.data.email ?? '')
+			.trim()
+			.toLowerCase();
+		if (!mine) return null;
+		return session.members.find((m) => m.email.trim().toLowerCase() === mine)?.accountId ?? null;
+	});
 
 	/** The day's meals that survive the filter — and whether any did. */
 	function shownMeals(day: DayView): MealView[] {
@@ -127,6 +157,17 @@
 
 	/** How many meals the filter leaves, so an empty result can say so. */
 	const matches = $derived(days.reduce((n, day) => n + shownMeals(day).length, 0));
+
+	/**
+	 * The days worth drawing.
+	 *
+	 * A filtered plan shows the meals that match and nothing else: a day
+	 * header with no meals under it, still carrying its gap warnings, reads
+	 * as a day where nobody eats rather than as a day the filter skipped.
+	 */
+	const shownDays = $derived(
+		filterIsEmpty(filter) ? days : days.filter((day) => shownMeals(day).length > 0)
+	);
 
 	const largestKettle = $derived(
 		ctx.equipment.kesselLiter.length ? Math.max(...ctx.equipment.kesselLiter) : 0
@@ -217,12 +258,11 @@
 			is, which camp, and a ⋮ for what acts on the whole plan. The row
 			of five buttons that used to sit here is in that menu now.
 		-->
-		<div class="ec-card relative flex items-center gap-3 px-4 py-2.5">
+		<div class="ec-card ec-card--overflow relative flex items-center gap-3 px-4 py-2.5">
 			<h1 class="text-lg font-semibold text-gray-900">Menüplan</h1>
 			<span class="flex-1 truncate text-center text-sm text-gray-600">
 				{session.campName ?? 'Lager'}
 			</span>
-			<a href={resolve('/einkauf')} class="ec-btn ec-btn--success">Einkauf →</a>
 			<button
 				type="button"
 				class="rounded-full px-2 py-1 text-lg leading-none text-gray-500 hover:bg-gray-100"
@@ -366,7 +406,7 @@
 			row per meal. Clicking a row opens the meal; nothing is edited here.
 		-->
 		<div class="ec-card mt-6">
-			{#each days as day (day.index)}
+			{#each shownDays as day (day.index)}
 				<section id="tag-{day.index}">
 					<header
 						class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2"
@@ -415,10 +455,6 @@
 						{/each}
 					</ul>
 
-					{#if !filterIsEmpty(filter) && shownMeals(day).length === 0}
-						<p class="px-4 py-2 text-xs text-gray-400">Kein Menü passt zum Filter.</p>
-					{/if}
-
 					{#if filterIsEmpty(filter) && day.meals.some((m) => !m.core && !m.recipe)}
 						<div class="flex flex-wrap items-center gap-2 border-t border-gray-100 px-4 py-2">
 							<span class="text-xs text-gray-400">Ergänzen:</span>
@@ -432,6 +468,28 @@
 					{/if}
 				</section>
 			{/each}
+
+			{#if shownDays.length === 0}
+				<p class="px-4 py-6 text-center text-sm text-gray-500">Kein Menü passt zum Filter.</p>
+			{/if}
+		</div>
+
+		<!--
+			The strip down the left of each row is the only thing on this page
+			with no caption, so it gets one -- the same legend the calendar
+			carries, in the same words, because it is the same colour code.
+		-->
+		<div class="ec-card mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-xs">
+			{#each MEAL_TAGS as t (t)}
+				<span class="flex items-center gap-2 text-gray-700">
+					<span class="h-3.5 w-1.5 rounded-full {TAG_STYLES[t].swatch}"></span>
+					{TAG_LABELS[t]}
+				</span>
+			{/each}
+			<span class="flex items-center gap-2 text-gray-700"
+				><span>⚠️</span> Küche oder Allergien prüfen</span
+			>
+			<span class="ml-auto text-gray-400">Zeile anklicken öffnet das Menü</span>
 		</div>
 	{/if}
 </div>

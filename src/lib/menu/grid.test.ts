@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TIMES, axisFor, formatMinute, placeDay, resolveTime } from './grid';
+import { DEFAULT_TIMES, axisFor, formatMinute, placeDay, resolveTime, slotAtMinute } from './grid';
 
 describe('formatMinute', () => {
 	it('formats a time', () => {
@@ -121,5 +121,31 @@ describe('placeDay', () => {
 		for (const meal of placeDay([{ slot: 'zmorge', time: null }], tight)) {
 			expect(meal.offset).toBeGreaterThanOrEqual(0);
 		}
+	});
+});
+
+describe('slotAtMinute', () => {
+	const at = (clock: string) => {
+		const [h, m] = clock.split(':').map(Number);
+		return slotAtMinute(h * 60 + m);
+	};
+
+	it('returns the slot whose usual band contains the time', () => {
+		expect(at('07:45')).toBe('zmorge');
+		expect(at('12:30')).toBe('zmittag');
+		expect(at('15:40')).toBe('zvieri');
+		expect(at('19:00')).toBe('znacht');
+		expect(at('21:10')).toBe('snack');
+	});
+
+	it('falls to the nearer band between two meals', () => {
+		// 10:00 is 1h45 after breakfast ends and 2h before lunch starts.
+		expect(at('10:00')).toBe('zmorge');
+		expect(at('11:00')).toBe('zmittag');
+	});
+
+	it('never leaves a drop without a slot, however early or late', () => {
+		expect(at('00:10')).toBe('zmorge');
+		expect(at('23:50')).toBe('mitternachtssnack');
 	});
 });

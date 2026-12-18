@@ -81,6 +81,17 @@ body {
 	overflow: hidden;
 }
 
+/**
+ * A card that has to let something out of its box.
+ *
+ * The clipping above is what gives a card its crisp corners, but a title bar
+ * with a kebab menu opens that menu *below* itself -- and a clipped menu is an
+ * invisible one. Declared after `.ec-card` so it wins on equal specificity.
+ */
+.ec-card--overflow {
+	overflow: visible;
+}
+
 /** The title row of a card. */
 .ec-card__title {
 	padding: 16px;
@@ -285,13 +296,23 @@ body {
  */
 .ec-block {
 	position: absolute;
-	left: 3px;
-	right: 3px;
+	left: 2px;
+	right: 2px;
 	overflow: hidden;
-	padding: 4px 8px;
+	padding: 5px 9px;
 	text-align: left;
-	border-radius: 4px;
-	transition: background-color 0.12s ease;
+	border-radius: 6px;
+	transition:
+		background-color 0.12s ease,
+		box-shadow 0.12s ease;
+}
+
+/** The outline of the meal a drop would create, on an hour with nothing in it. */
+.ec-block--ghost {
+	border: 1px dashed var(--color-ec-primary);
+	background: color-mix(in srgb, var(--color-ec-primary) 8%, transparent);
+	color: var(--color-ec-primary);
+	pointer-events: none;
 }
 
 /**

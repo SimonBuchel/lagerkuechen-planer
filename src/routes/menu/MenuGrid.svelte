@@ -16,7 +16,7 @@
 	 * Geometry lives in lib/menu/grid.ts and is unit-tested; this file turns
 	 * minutes into pixels and nothing else.
 	 */
-	import { axisFor, placeDay, resolveTime } from '$lib/menu/grid';
+	import { axisFor, placeDay, resolveTime, slotAtMinute } from '$lib/menu/grid';
 	import { SLOT_LABELS } from '$lib/menu/plan';
 	import { TAG_STYLES, type MealMeta, type MealTag } from '$lib/menu/meta';
 	import { initialsOf, memberLabel } from '$lib/members';
@@ -104,35 +104,46 @@
 	 * handle inside a 24-pixel block would be most of the block.
 	 */
 	let drag = $state<{ dayIndex: number; slot: MealView['slot'] } | null>(null);
-	let over = $state<string | null>(null);
+	/** Where the dragged meal would land: a day and the slot that time is. */
+	let over = $state<{ dayIndex: number; slot: MealView['slot'] } | null>(null);
 
 	const draggable = $derived(Boolean(onmove) && !locked);
-
-	function key(dayIndex: number, slot: MealView['slot']): string {
-		return `${dayIndex}:${slot}`;
-	}
 
 	function dragStart(event: DragEvent, dayIndex: number, slot: MealView['slot']) {
 		if (!draggable) return;
 		drag = { dayIndex, slot };
 		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-		event.dataTransfer?.setData('text/plain', key(dayIndex, slot));
+		event.dataTransfer?.setData('text/plain', `${dayIndex}:${slot}`);
 	}
 
-	function dragOver(event: DragEvent, dayIndex: number, slot: MealView['slot']) {
+	/**
+	 * The time of day the pointer is over, in minutes.
+	 *
+	 * Measured against the column rather than the event target: the blocks
+	 * sit on top of the column, so an offsetY would be read from whichever
+	 * block happens to be under the cursor.
+	 */
+	function minuteFrom(event: DragEvent): number {
+		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		return axis.fromMinute + ((event.clientY - rect.top) / HOUR_HEIGHT) * 60;
+	}
+
+	function columnOver(event: DragEvent, dayIndex: number) {
 		if (!drag || !draggable) return;
-		if (drag.dayIndex === dayIndex && drag.slot === slot) return;
 		// Without this the drop never happens: the default is "refuse".
 		event.preventDefault();
 		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-		over = key(dayIndex, slot);
+		over = { dayIndex, slot: slotAtMinute(minuteFrom(event)) };
 	}
 
-	function drop(event: DragEvent, dayIndex: number, slot: MealView['slot']) {
-		event.preventDefault();
-		if (drag && onmove && (drag.dayIndex !== dayIndex || drag.slot !== slot)) {
-			onmove(drag, { dayIndex, slot });
+	function columnDrop(event: DragEvent, dayIndex: number) {
+		if (!drag || !onmove) {
+			dragEnd();
+			return;
 		}
+		event.preventDefault();
+		const slot = slotAtMinute(minuteFrom(event));
+		if (drag.dayIndex !== dayIndex || drag.slot !== slot) onmove(drag, { dayIndex, slot });
 		dragEnd();
 	}
 
@@ -181,7 +192,20 @@
 						</div>
 					{/if}
 
-					<div class="relative" style="height: {gridHeight + 12}px">
+					<!--
+						The whole column takes the drop, not just the blocks in it: a
+						meal can be dragged to any day and any time, including one with
+						nothing there yet. The time it lands on decides which meal of
+						the day it becomes.
+					-->
+					<div
+						class="relative"
+						style="height: {gridHeight + 12}px"
+						role="presentation"
+						ondragover={(e) => columnOver(e, day.index)}
+						ondragleave={() => (over?.dayIndex === day.index ? (over = null) : null)}
+						ondrop={(e) => columnDrop(e, day.index)}
+					>
 						<!-- Hour lines, so a block's time can be read off the grid. -->
 						{#each axis.hours as hour (hour)}
 							<div
@@ -189,6 +213,22 @@
 								style="top: {y(hour * 60 - axis.fromMinute)}px"
 							></div>
 						{/each}
+
+						<!-- Where it would land, drawn before the blocks so it sits under them. -->
+						{#if over && over.dayIndex === day.index && !day.bySlot.has(over.slot)}
+							{@const band = resolveTime(over.slot, null)}
+							<div
+								class="ec-block ec-block--ghost"
+								style="top: {y(band.from - axis.fromMinute)}px; height: {Math.max(
+									y(band.to - band.from) - 3,
+									24
+								)}px"
+							>
+								<span class="block truncate text-[12.5px] leading-snug font-medium">
+									{SLOT_LABELS[over.slot]}
+								</span>
+							</div>
+						{/if}
 
 						{#each day.placed as block (block.slot)}
 							{@const meal = day.bySlot.get(block.slot)}
@@ -199,9 +239,6 @@
 									type="button"
 									{draggable}
 									ondragstart={(e) => dragStart(e, day.index, block.slot)}
-									ondragover={(e) => dragOver(e, day.index, block.slot)}
-									ondragleave={() => (over === key(day.index, block.slot) ? (over = null) : null)}
-									ondrop={(e) => drop(e, day.index, block.slot)}
 									ondragend={dragEnd}
 									onclick={() => onpick(day.index, block.slot)}
 									title="{SLOT_LABELS[block.slot]} · {block.label}"
@@ -211,7 +248,9 @@
 									drag.dayIndex === day.index &&
 									drag.slot === block.slot
 										? 'opacity-40'
-										: ''} {over === key(day.index, block.slot) ? 'ec-block--over' : ''}"
+										: ''} {over && over.dayIndex === day.index && over.slot === block.slot
+										? 'ec-block--over'
+										: ''}"
 									style="top: {y(block.offset)}px; height: {Math.max(y(block.duration) - 3, 24)}px"
 								>
 									<span class="block truncate text-[12.5px] leading-snug font-medium">

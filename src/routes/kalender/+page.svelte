@@ -121,7 +121,7 @@
 			The title bar of eCamp's Grobprogramm: the view on the left, the
 			camp in the middle, and room on the right for what acts on it.
 		-->
-		<div class="ec-card relative mb-4 flex items-center gap-3 px-4 py-2.5">
+		<div class="ec-card ec-card--overflow relative mb-4 flex items-center gap-3 px-4 py-2.5">
 			<h1 class="text-lg font-semibold text-gray-900">Menüplan</h1>
 			<span class="flex-1 truncate text-center text-sm text-gray-600">
 				{session.campName ?? 'Lager'}

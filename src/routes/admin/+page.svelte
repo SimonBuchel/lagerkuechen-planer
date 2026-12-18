@@ -94,8 +94,8 @@
 	type AdminTab = 'lager' | 'team' | 'allergien';
 	const TABS: { key: AdminTab; label: string }[] = [
 		{ key: 'lager', label: 'Lagerinfos' },
-		{ key: 'team', label: 'Lagerteam' },
-		{ key: 'allergien', label: 'Allergien' }
+		{ key: 'allergien', label: 'Allergien' },
+		{ key: 'team', label: 'Lagerteam' }
 	];
 	let tab = $state<AdminTab>('lager');
 

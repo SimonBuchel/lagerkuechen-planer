@@ -248,3 +248,37 @@ test('a recipe can be adjusted for this meal without touching the library', asyn
 	await page.getByRole('button', { name: 'Original wiederherstellen' }).click();
 	await expect(page.getByRole('row').nth(1).locator('td').first()).toHaveText(amountBefore);
 });
+
+test('Ein Menü lässt sich im Kalender auf eine freie Zeit ziehen', async ({ page }) => {
+	await seedCamp(page);
+	await page.goto('/kalender');
+
+	// One drop target per day, and one button per meal that has a dish — so
+	// counting buttons per column says whether a meal arrived or left.
+	const columns = page.locator('[role="presentation"]');
+	const blocksIn = (day: number) => columns.nth(day).locator('button.ec-block');
+	expect(await columns.count()).toBeGreaterThan(1);
+
+	const before = { first: await blocksIn(0).count(), second: await blocksIn(1).count() };
+	expect(before.first).toBeGreaterThan(0);
+
+	// The afternoon: the template plans no Zvieri, so this is an hour with
+	// nothing in it, which is the case the old grid could not drop onto.
+	const target = columns.nth(1);
+	const box = await target.boundingBox();
+	if (!box) throw new Error('Die zweite Tagesspalte ist nicht sichtbar.');
+	const HOUR = 44;
+	const at = { clientX: box.x + box.width / 2, clientY: box.y + (15.75 - 6) * HOUR };
+
+	// Dispatched rather than mouse-driven, for the reason given above: a held
+	// mouse button in Chromium is not HTML's drag protocol.
+	const transfer = await page.evaluateHandle(() => new DataTransfer());
+	await blocksIn(0).first().dispatchEvent('dragstart', { dataTransfer: transfer });
+	await target.dispatchEvent('dragover', { dataTransfer: transfer, ...at });
+	await target.dispatchEvent('drop', { dataTransfer: transfer, ...at });
+
+	// It left the first day and landed on the second, rather than swapping
+	// with whatever block happened to be under the cursor.
+	await expect(blocksIn(0)).toHaveCount(before.first - 1);
+	await expect(blocksIn(1)).toHaveCount(before.second + 1);
+});

@@ -109,3 +109,35 @@ export function placeDay(
 		})
 		.sort((a, b) => a.offset - b.offset);
 }
+
+/** Every slot the calendar can drop a meal into, earliest first. */
+const SLOTS_BY_TIME: MealSlot[] = (Object.keys(DEFAULT_TIMES) as MealSlot[]).sort(
+	(a, b) =>
+		(minutesOfDay(DEFAULT_TIMES[a].start) ?? 0) - (minutesOfDay(DEFAULT_TIMES[b].start) ?? 0)
+);
+
+/**
+ * Which meal a given time of day belongs to.
+ *
+ * The calendar's vertical axis is the clock, so dropping a block at 12:30
+ * has to mean something in a model that stores meals by slot rather than by
+ * minute: it means midday. Inside a slot's usual band the answer is that
+ * slot; between two bands it is whichever band is nearer, so there is no
+ * dead zone where a drop would be refused.
+ */
+export function slotAtMinute(minute: number): MealSlot {
+	let best = SLOTS_BY_TIME[0];
+	let bestDistance = Number.POSITIVE_INFINITY;
+	for (const slot of SLOTS_BY_TIME) {
+		const band = DEFAULT_TIMES[slot];
+		const from = minutesOfDay(band.start) ?? 0;
+		const to = minutesOfDay(band.end) ?? from;
+		if (minute >= from && minute <= to) return slot;
+		const distance = minute < from ? from - minute : minute - to;
+		if (distance < bestDistance) {
+			bestDistance = distance;
+			best = slot;
+		}
+	}
+	return best;
+}
