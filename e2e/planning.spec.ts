@@ -391,3 +391,24 @@ test('Ein Klick auf eine leere Stunde legt dort ein Menü an', async ({ page }) 
 	// not drawn, and a click that showed nothing would look broken.
 	await expect(page).toHaveURL(/\/menu\/0\/zvieri$/);
 });
+
+test('Der Filter im Kalender blendet aus, was nicht passt', async ({ page }) => {
+	await seedCamp(page);
+	await page.goto('/kalender');
+
+	const blocks = page.locator('button.ec-block');
+	const before = await blocks.count();
+	expect(before).toBeGreaterThan(0);
+
+	await page.getByRole('button', { name: 'Filter' }).click();
+	await page.getByLabel('Art').selectOption({ label: 'Vegan' });
+
+	// Fewer blocks, and every one of them green — the filter hides rather
+	// than greys, so what is left is the answer.
+	const after = await blocks.count();
+	expect(after).toBeLessThan(before);
+	expect(after).toBeGreaterThan(0);
+
+	await page.getByRole('button', { name: 'Filter aufheben' }).click();
+	await expect(blocks).toHaveCount(before);
+});

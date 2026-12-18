@@ -109,19 +109,19 @@ export const TAG_STYLES: Record<
 		// the whole block edge to edge, with dark text on it. Pale tints read as
 		// a sketch; the point of the calendar is that the shape of the week is
 		// visible from across the room.
-		block: 'bg-[#c8cccf] text-[#24282b] hover:bg-[#b9bec2]'
+		block: 'bg-[#c2c2c2] text-[#1a1a1a] hover:bg-[#b5b5b5]'
 	},
 	vegi: {
 		bar: 'bg-yellow-400',
 		chip: 'bg-yellow-100 text-yellow-800',
 		swatch: 'bg-yellow-400',
-		block: 'bg-[#f6cb52] text-[#4a3a05] hover:bg-[#f0c13a]'
+		block: 'bg-[#f5a623] text-[#1a1a1a] hover:bg-[#e99c16]'
 	},
 	vegan: {
 		bar: 'bg-green-500',
 		chip: 'bg-green-100 text-green-800',
 		swatch: 'bg-green-500',
-		block: 'bg-[#8ccf98] text-[#153d1e] hover:bg-[#79c687]'
+		block: 'bg-[#7ac97f] text-[#1a1a1a] hover:bg-[#6abe70]'
 	}
 };
 

@@ -22,8 +22,12 @@
 	import { aiPlanInput, applyAiAssignment, emptyPlan, proposePlan } from '$lib/menu/plan-actions';
 	import type { AiAssignment } from '$lib/menu/ai';
 	import { page } from '$app/state';
+	import { EMPTY_FILTER, filterIsEmpty, matchesFilter, type MenuFilter } from '../menu/filter';
+	import { memberLabel } from '$lib/members';
 	import {
+		MEAL_STATUSES,
 		MEAL_TAGS,
+		STATUS_LABELS,
 		TAG_LABELS,
 		TAG_STYLES,
 		effectiveTag,
@@ -64,6 +68,17 @@
 	}
 
 	let menuOpen = $state(false);
+	let filterOpen = $state(false);
+	let filter = $state<MenuFilter>({ ...EMPTY_FILTER });
+
+	/** The signed-in person, when they are on this camp's kitchen team. */
+	const me = $derived.by(() => {
+		const mine = String(page.data.email ?? '')
+			.trim()
+			.toLowerCase();
+		if (!mine) return null;
+		return session.members.find((m) => m.email.trim().toLowerCase() === mine)?.accountId ?? null;
+	});
 
 	const aiConfigured = $derived(page.data.aiConfigured === true);
 	let aiLoading = $state(false);
@@ -204,7 +219,7 @@
 
 <svelte:head><title>Menüplan – Lagerküchen-Planer</title></svelte:head>
 
-<div class="mx-auto max-w-[1400px] px-4 py-6">
+<div class={program ? '' : 'mx-auto max-w-[1400px] px-4 py-6'}>
 	{#if !program}
 		<div class="ec-card p-6">
 			<h1 class="font-semibold text-gray-900">Noch kein Programm</h1>
@@ -221,18 +236,131 @@
 			The title bar of eCamp's Grobprogramm: the view on the left, the
 			camp in the middle, and room on the right for what acts on it.
 		-->
-		<div class="ec-card ec-card--overflow relative mb-4 flex items-center gap-3 px-4 py-2.5">
-			<h1 class="text-lg font-semibold text-gray-900">Menüplan</h1>
-			<span class="flex-1 truncate text-center text-sm text-gray-600">
+		<div class="ec-planbar relative flex items-center gap-2">
+			<h1 class="text-[21px] font-semibold text-gray-900">Menüplan</h1>
+			<span class="flex-1 truncate text-center text-[17px] text-gray-700">
 				{session.campName ?? 'Lager'}
 			</span>
 			<!--
 				The view's own menu, where eCamp keeps one: what acts on the
 				whole plan rather than on a single meal.
 			-->
+			<!--
+				The funnel, where eCamp keeps it: the whole plan is forty meals,
+				and the questions asked of it are narrow. A filter hides what
+				does not match rather than greying it, so the shape of what is
+				left is the answer.
+			-->
 			<button
 				type="button"
-				class="rounded-full px-2 py-1 text-lg leading-none text-gray-500 hover:bg-gray-100"
+				class="ec-iconbtn {filterIsEmpty(filter) ? '' : 'ec-iconbtn--on'}"
+				aria-label="Filter"
+				aria-expanded={filterOpen}
+				onclick={() => (filterOpen = !filterOpen)}
+			>
+				<svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true">
+					<path
+						d="M4 5h16l-6 7v6l-4 2v-8z"
+						fill={filterIsEmpty(filter) ? 'none' : 'currentColor'}
+						stroke="currentColor"
+						stroke-width="1.6"
+						stroke-linejoin="round"
+					/>
+				</svg>
+			</button>
+			{#if filterOpen}
+				<button
+					type="button"
+					class="fixed inset-0 z-10 cursor-default"
+					aria-label="Filter schliessen"
+					onclick={() => (filterOpen = false)}
+				></button>
+				<div class="ec-card absolute top-full right-2 z-20 mt-1 w-72 p-3 shadow-lg">
+					{#if me}
+						<button
+							type="button"
+							class="mb-2 w-full rounded-full px-3 py-1 text-sm font-medium {filter.cook === me
+								? 'bg-ec-primary text-white'
+								: 'bg-gray-100 text-gray-600 hover:bg-gray-200'}"
+							onclick={() => (filter.cook = filter.cook === me ? null : me)}>Nur meine</button
+						>
+					{/if}
+					<select
+						class="mb-2 w-full rounded-lg border-gray-300 py-1 text-sm"
+						aria-label="Verantwortlich"
+						bind:value={filter.cook}
+					>
+						<option value={null}>Alle Verantwortlichen</option>
+						{#each session.members as m (m.accountId)}
+							<option value={m.accountId}>{memberLabel(m)}</option>
+						{/each}
+					</select>
+					<select
+						class="mb-2 w-full rounded-lg border-gray-300 py-1 text-sm"
+						aria-label="Status"
+						bind:value={filter.status}
+					>
+						<option value={null}>Jeder Status</option>
+						{#each MEAL_STATUSES as st (st)}<option value={st}>{STATUS_LABELS[st]}</option>{/each}
+					</select>
+					<select
+						class="w-full rounded-lg border-gray-300 py-1 text-sm"
+						aria-label="Art"
+						bind:value={filter.tag}
+					>
+						<option value={null}>Jede Art</option>
+						{#each MEAL_TAGS as t (t)}<option value={t}>{TAG_LABELS[t]}</option>{/each}
+					</select>
+					{#if !filterIsEmpty(filter)}
+						<button
+							type="button"
+							class="ec-btn ec-btn--text mt-2 w-full text-xs"
+							onclick={() => (filter = { ...EMPTY_FILTER })}>Filter aufheben</button
+						>
+					{/if}
+				</div>
+			{/if}
+			<!--
+				The padlock sits in the bar, not in the menu: eCamp shows the state
+				of the lock rather than hiding it one click away, and whether the
+				plan can be moved is the kind of thing one wants to see at a glance.
+			-->
+			<button
+				type="button"
+				class="ec-iconbtn"
+				aria-label={locked ? 'Layout entsperren' : 'Layout fixieren'}
+				aria-pressed={locked}
+				title={locked
+					? 'Layout ist fixiert — zum Verschieben entsperren.'
+					: 'Blöcke lassen sich verschieben. Klicken zum Fixieren.'}
+				onclick={() => {
+					locked = !locked;
+					writeJson(LOCK_KEY, locked);
+				}}
+			>
+				<svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true">
+					<rect
+						x="5"
+						y="11"
+						width="14"
+						height="9"
+						rx="1.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+					/>
+					<path
+						d={locked ? 'M8 11V8a4 4 0 0 1 8 0v3' : 'M8 11V8a4 4 0 0 1 7.5-2'}
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+						stroke-linecap="round"
+					/>
+				</svg>
+			</button>
+			<button
+				type="button"
+				class="ec-iconbtn"
 				aria-label="Menü"
 				aria-expanded={menuOpen}
 				onclick={() => (menuOpen = !menuOpen)}>⋮</button
@@ -254,23 +382,6 @@
 						class="block px-4 py-2 text-sm hover:bg-gray-50"
 						role="menuitem">☰ Als Liste zeigen</a
 					>
-					<button
-						type="button"
-						class="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
-						role="menuitem"
-						onclick={() => {
-							locked = !locked;
-							writeJson(LOCK_KEY, locked);
-							menuOpen = false;
-						}}
-					>
-						{locked ? '🔓 Layout entsperren' : '🔒 Layout fixieren'}
-						<span class="block text-xs text-gray-400">
-							{locked
-								? 'Blöcke lassen sich wieder verschieben.'
-								: 'Schützt vor Verschieben aus Versehen.'}
-						</span>
-					</button>
 					<a
 						href={resolve('/dossier')}
 						class="block px-4 py-2 text-sm hover:bg-gray-50"
@@ -343,19 +454,28 @@
 		</div>
 
 		{#if aiError}
-			<div class="ec-card mt-3 px-4 py-2.5 text-sm text-ec-error" role="status">{aiError}</div>
+			<div
+				class="border-b border-ec-error/30 bg-ec-error/5 px-4 py-2 text-sm text-ec-error"
+				role="status"
+			>
+				{aiError}
+			</div>
 		{/if}
 
 		<MenuGrid
 			days={days.map((day) => ({
 				index: day.index,
 				label: columnLabel(day.date, day.index),
-				meals: day.meals
+				pill: day.date ? `Tag ${day.index + 1}` : null,
+				meals: day.meals.filter((meal) =>
+					matchesFilter(filter, metaOf(day.index, meal.slot), tagOf(day.index, meal))
+				)
 			}))}
 			{metaOf}
 			{tagOf}
 			{cooksOf}
 			{locked}
+			framed={false}
 			onpick={openMeal}
 			onmove={moveTo}
 			onresize={resizeTo}

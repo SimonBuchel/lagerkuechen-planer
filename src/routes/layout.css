@@ -307,13 +307,37 @@ body {
 	right: 0;
 	box-sizing: border-box;
 	overflow: hidden;
-	padding: 4px 8px;
+	padding: 2px 6px;
 	text-align: left;
+	/* The hairline that parts two meals that touch. Square, as in eCamp:
+	   rounded corners on a block this small read as a chip, not a span. */
 	border: 1px solid #fff;
-	border-radius: 3px;
+	border-radius: 0;
 	transition:
 		background-color 0.12s ease,
 		box-shadow 0.12s ease;
+}
+
+/** The dish, in the weight eCamp gives an activity's name. */
+.ec-block__title {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.8125rem;
+	line-height: 1.25;
+	font-weight: 600;
+}
+
+/** The line under it -- where eCamp puts the place, we put the clock. */
+.ec-block__detail {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.75rem;
+	line-height: 1.25;
+	opacity: 0.62;
 }
 
 /**
@@ -394,53 +418,71 @@ body {
    Day grid — the Grobprogramm: day columns, hour rows, coloured blocks.
    -------------------------------------------------------------------------- */
 
-.ec-grid__dayhead {
-	padding: 10px 8px;
-	text-align: center;
-	font-size: 0.8125rem;
-	font-weight: 500;
-	color: var(--ec-text-medium);
+/**
+ * The title bar over a calendar that fills the window.
+ *
+ * eCamp gives the Grobprogramm the whole width: a white bar with the view
+ * on the left, the camp in the middle and the controls on the right, and
+ * the grid directly under it. A calendar inset in a rounded card loses the
+ * two things a fortnight needs most, width and height.
+ */
+.ec-planbar {
+	padding: 8px 14px;
+	background: #fff;
 	border-bottom: 1px solid var(--ec-border);
 }
 
-/* --------------------------------------------------------------------------
-   Forms — Material's filled field, approximated.
-   -------------------------------------------------------------------------- */
-
-.ec-field {
-	width: 100%;
-	border: 1px solid var(--ec-border);
-	border-radius: 4px;
-	padding: 8px 12px;
-	font-size: 0.875rem;
-	background: #fff;
-}
-
-.ec-field:focus {
-	outline: none;
-	border-color: var(--color-ec-primary);
-	box-shadow: 0 0 0 1px var(--color-ec-primary);
-}
-
-.ec-label {
-	display: block;
-	font-size: 0.75rem;
-	font-weight: 600;
+/** A bare icon in a title bar, as eCamp lines them up on the right. */
+.ec-iconbtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 999px;
+	font-size: 1rem;
+	line-height: 1;
 	color: var(--ec-text-medium);
-	margin-bottom: 4px;
 }
 
-/* --------------------------------------------------------------------------
-   Print — the dossier goes on a kitchen wall: plain paper, no page colour.
-   -------------------------------------------------------------------------- */
+.ec-iconbtn:hover {
+	background: #f1f3f5;
+}
 
-@media print {
-	html {
-		background: #fff;
-	}
+/** An icon whose control is doing something, so the bar says so. */
+.ec-iconbtn--on {
+	color: var(--color-ec-primary);
+	background: color-mix(in srgb, var(--color-ec-primary) 12%, transparent);
+}
 
-	.ec-card {
-		box-shadow: none;
-		border: 1px solid var(--ec-border);
-	}
+/** The head of a day column: the date, and under it the day itself. */
+.ec-grid__dayhead {
+	height: 52px;
+	padding: 5px 8px 6px;
+	border-bottom: 1px solid var(--ec-border);
+}
+
+.ec-grid__date {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: center;
+	font-size: 0.8125rem;
+	font-weight: 400;
+	color: var(--ec-text-medium);
+}
+
+.ec-grid__pill {
+	display: inline-block;
+	margin-top: 3px;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 1px 9px;
+	border-radius: 999px;
+	background: #eceef0;
+	font-size: 0.75rem;
+	color: var(--ec-text-medium);
 }

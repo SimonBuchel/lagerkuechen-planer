@@ -30,6 +30,8 @@
 		index: number;
 		/** The day's header, e.g. "Fr, 08. Januar 2027". */
 		label: string;
+		/** The pill under the date, or `null` when the date is all there is. */
+		pill?: string | null;
 		meals: MealView[];
 	}
 
@@ -44,6 +46,7 @@
 		oncreate = undefined,
 		currentSlot = null,
 		bare = false,
+		framed = true,
 		locked = false
 	}: {
 		days: GridDay[];
@@ -51,6 +54,8 @@
 		currentSlot?: MealView['slot'] | null;
 		/** Drops the card frame and the column head, for the day sidebar. */
 		bare?: boolean;
+		/** Drops the card frame but keeps the heads, for a full-page calendar. */
+		framed?: boolean;
 		/**
 		 * Called when a block is dragged to a new day and time. The minute is
 		 * where the *top* of the block lands, so a meal keeps its length.
@@ -289,7 +294,7 @@
 	}
 </script>
 
-<div class={bare ? '' : 'ec-card overflow-hidden'}>
+<div class={bare || !framed ? '' : 'ec-card overflow-hidden'}>
 	<!--
 		One scroller, so the hour gutter and the days stay in step.
 
@@ -302,7 +307,7 @@
 		<div class="flex" style="min-width: {bare ? 0 : Math.min(days.length, 7) * 160 + 56}px">
 			<!-- The hour axis, once on the left. -->
 			<div class="w-14 shrink-0">
-				<div class="h-11"></div>
+				<div class="h-[52px]"></div>
 				<div class="relative" style="height: {gridHeight}px">
 					{#each axis.hours as hour (hour)}
 						<span
@@ -318,8 +323,18 @@
 			{#each columns as day (day.index)}
 				<div class="flex-1 basis-0 border-l border-black/[0.06]">
 					{#if !bare}
-						<div class="ec-grid__dayhead flex h-11 items-center justify-center">
-							{day.label}
+						<!--
+							The date over the day, and under it a pill naming the day.
+
+							eCamp puts the camp's own name for the day there -- the leader
+							responsible for it. A kitchen counts its days instead, and the
+							count is what every other page of this app calls them, so the
+							pill says «Tag 3» and the grid stays readable when the
+							programme brought no dates at all.
+						-->
+						<div class="ec-grid__dayhead">
+							<span class="ec-grid__date">{day.label}</span>
+							{#if day.pill}<span class="ec-grid__pill">{day.pill}</span>{/if}
 						</div>
 					{/if}
 
@@ -355,7 +370,7 @@
 									24
 								)}px"
 							>
-								<span class="block truncate text-[12.5px] leading-snug font-medium tabular-nums">
+								<span class="ec-block__title tabular-nums">
 									{clock(over.minute)} – {clock(over.minute + drag.length)}
 								</span>
 							</div>
@@ -401,12 +416,14 @@
 											? 'opacity-40'
 											: ''}"
 									>
-										<span class="block truncate text-[12.5px] leading-snug font-medium">
-											<span class="tabular-nums opacity-55"
-												>{day.index + 1}.{day.ordinalOf.get(block.slot)}</span
-											>
+										<span class="ec-block__title">
+											{day.index + 1}.{day.ordinalOf.get(block.slot)}
 											{meal.recipe?.name}
 										</span>
+										<span class="ec-block__detail"
+											>{SLOT_LABELS[block.slot]} ·
+											<span class="tabular-nums">{block.label}</span></span
+										>
 										{#if cooks.length}
 											<span class="absolute right-1.5 bottom-1.5 flex gap-0.5">
 												{#each cooks as cook (cook.accountId)}
